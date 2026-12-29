@@ -83,13 +83,58 @@ final class ProjectionBuilderTest {
     }
 
     @Test
-    void defaultInformationModeIgnoresSavedMessageText() throws Exception {
-        MschSchematic first = schematic(4, 2,
+    void informationThresholdUsesTheOriginalBuildingCountBeforeAnyFilters() throws Exception {
+        var code = MschSchematic.writeLogicConfig("end", List.of(MschSchematic.logicLink("message1", 1, 0)));
+        for (var mode : List.of(Rules.InformationMode.IGNORE_ALL, Rules.InformationMode.IGNORE_CONTENT)) {
+            var rules = new Rules(true, true, true, true, true, true, mode, true, true, true);
+            for (var counts : List.of(new int[]{2, 3}, new int[]{5, 4}, new int[]{4, 4}, new int[]{2, 4})) {
+                int info = counts[0], other = counts[1];
+                var tiles = new java.util.ArrayList<MschSchematic.Tile>();
+                tiles.add(tile("micro-processor", 0, 0, code, 14, 0));
+                tiles.add(tile("message", 1, 0, "test", 4, 0));
+                for (int i = 2; i < info; i++) tiles.add(tile("switch", i, 0, true, 10, 0));
+                tiles.add(tile("copper-wall", 0, 1, null, 0, 0));
+                for (int i = 1; i < other; i++) tiles.add(tile("battery", i, 1, null, 0, 0));
+                var layout = MschSchematic.create(8, 2, Map.of(), tiles);
+                var blocks = prepared("case", layout, rules).variants().getFirst().buildings();
+                boolean protect = other == 3 || info == 5;
+                boolean present = protect || mode == Rules.InformationMode.IGNORE_CONTENT;
+                assertEquals(present, blocks.getFirst().block().equals("micro-processor"));
+                if (present) {
+                    assertEquals(protect, blocks.getFirst().program() != null);
+                    assertEquals(protect, blocks.getFirst().configKey().contains("message1"));
+                    assertEquals(protect, blocks.get(1).configKey().contains("test"));
+                }
+            }
+        }
+    }
+
+    @Test
+    void differentSingleProcessorProgramsNeverMatchEvenInSkipMode() throws Exception {
+        for (var mode : Rules.InformationMode.values()) {
+            var rules = new Rules(true, true, true, true, true, true, mode, true, true, true);
+            var a = prepared("a", schematic(1, 1, tile("micro-processor", 0, 0,
+                MschSchematic.writeLogicConfig("end", List.of()), 14, 0)), rules);
+            var b = prepared("b", schematic(1, 1, tile("micro-processor", 0, 0,
+                MschSchematic.writeLogicConfig("stop", List.of()), 14, 0)), rules);
+            var found = MatchIndex.compareAcross(List.of(a), List.of(b), new SearchOptions(5), () -> false);
+            assertTrue(found.exactGroups().isEmpty());
+            assertTrue(found.near().isEmpty());
+        }
+    }
+
+    @Test
+    void defaultInformationModeIgnoresSavedMessageTextInLargerLayouts() throws Exception {
+        MschSchematic first = schematic(6, 3,
             tile("message", 1, 1, "hello", 4, 0),
-            tile("silicon-smelter", 2, 1, null, 0, 0));
-        MschSchematic second = schematic(4, 2,
+            tile("silicon-smelter", 2, 1, null, 0, 0),
+            tile("battery", 0, 0, null, 0, 0), tile("battery", 1, 0, null, 0, 0),
+            tile("battery", 2, 0, null, 0, 0));
+        MschSchematic second = schematic(6, 3,
             tile("message", 1, 1, "different", 4, 0),
-            tile("silicon-smelter", 2, 1, null, 0, 0));
+            tile("silicon-smelter", 2, 1, null, 0, 0),
+            tile("battery", 0, 0, null, 0, 0), tile("battery", 1, 0, null, 0, 0),
+            tile("battery", 2, 0, null, 0, 0));
         assertEquals(1, MatchIndex.compareAll(List.of(prepared("first", first, Rules.defaults()),
             prepared("second", second, Rules.defaults())), SearchOptions.defaults()).exactGroups().size());
         Rules keepInfo = new Rules(true, false, false, false, false, false,
@@ -247,7 +292,10 @@ final class ProjectionBuilderTest {
             tile("micro-processor", 1, 0, MschSchematic.writeLogicConfig("end",
                 List.of(MschSchematic.logicLink("message1", -1, 0))), 14, 0),
             tile("switch", 2, 0, true, 10, 0), tile("canvas", 3, 0, new byte[]{1, 2, 3}, 14, 0),
-            tile("memory-cell", 5, 0, null, 0, 0), tile("logic-display", 7, 1, null, 0, 0));
+            tile("memory-cell", 5, 0, null, 0, 0), tile("logic-display", 7, 1, null, 0, 0),
+            tile("battery", 0, 4, null, 0, 0), tile("battery", 1, 4, null, 0, 0),
+            tile("battery", 2, 4, null, 0, 0), tile("battery", 3, 4, null, 0, 0),
+            tile("battery", 4, 4, null, 0, 0), tile("battery", 5, 4, null, 0, 0));
         for (var messages : Rules.InformationMode.values()) for (var processors : Rules.InformationMode.values()) {
             var rules = new Rules(true, false, false, false, false, false, messages, processors, false, true, false);
             var buildings = prepared("sample", source, rules).variants().getFirst().buildings();

@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -101,6 +102,12 @@ final class ReviewPanel extends Table {
                     preview();
                 }).padRight(14f).height(40f).tooltip(lib.t("Show only buildings used for comparison", "仅显示参与比较的方块")).visible(this::paired);
                 camera.controls(tools, lib);
+                tools.button(lib.t("Diff", "红框"), Styles.flatTogglet,
+                    () -> camera.showDifferences = !camera.showDifferences)
+                    .name("review-diff").checked(b -> camera.showDifferences).visible(this::paired)
+                    .width(68f).height(40f).padLeft(4).tooltip(lib.t(
+                        "Highlight block and configuration differences, including ignored ones",
+                        "用红框标出方块与配置差异，包括规则忽略的部分")).get().margin(3);
                 tools.add().minWidth(6).growX();
                 tools.button(lib.t("Skip", "跳过"), () -> {
                     results.skip();
@@ -377,17 +384,18 @@ final class ReviewPanel extends Table {
         }
         previousView = key;
         var aligned = ReviewCanvas.align(shownLeft, shownRight, lib.catalog());
-        pair.show(showSide(true, aligned.left(), aligned.right()), aligned.right() == null ? null :
-            showSide(false, aligned.right(), aligned.left()));
+        var markers = aligned.differences(lib.catalog());
+        pair.show(showSide(true, aligned.left(), markers.left()), aligned.right() == null ? null :
+            showSide(false, aligned.right(), markers.right()));
         if (merge != null) differences.table(mergeActions::accept).growX().row();
         DifferenceSummary.show(differences, lib, aligned.left(), aligned.right(), merge);
         compact(pair);
         compact(differences);
     }
 
-    private Table showSide(boolean first, Side side, Side other) {
+    private Table showSide(boolean first, Side side, Set<Integer> markers) {
         var members = first ? results.current().left() : results.current().right();
-        var canvas = new ReviewCanvas(lib, side, other, camera, participating);
+        var canvas = new ReviewCanvas(lib, side, markers, camera, participating);
         canvases.add(canvas);
         var schematic = side.file().schematic().orElseThrow();
         String description = schematic.tags.getOrDefault("description", "");

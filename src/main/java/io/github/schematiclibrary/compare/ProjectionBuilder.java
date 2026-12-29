@@ -27,7 +27,8 @@ public final class ProjectionBuilder {
     private final MschSchematic schematic;
     private final BlockCatalog catalog;
     private final Rules rules;
-    private final boolean legacyV0, merge;
+    private final boolean legacyV0, merge, protectInformation, hasFactory;
+    private final Block[] blocks;
     private final Map<Long, Integer> positions = new HashMap<>();
     private SchematicHitTest footprints;
 
@@ -37,10 +38,21 @@ public final class ProjectionBuilder {
         this.rules = rules;
         this.legacyV0 = legacyV0;
         this.merge = merge;
-        for (int i = 0; i < schematic.tiles.size(); i++) {
+        blocks = new Block[schematic.tiles.size()];
+        int information = 0;
+        boolean factory = false;
+        for (int i = 0; i < blocks.length; i++) {
             var tile = schematic.tiles.get(i);
             positions.put(position(tile.x, tile.y), i);
+            var block = blocks[i] = catalog.find(tile.block).orElse(null);
+            if (block == null) continue;
+            if (block.category() == Category.INFORMATION) information++;
+            if (block.category() == Category.FACTORY) factory = true;
         }
+        // Count buildings before filtering. Removing logistics must never turn a factory into a logic schematic.
+        int other = blocks.length - information;
+        protectInformation = information > other || other <= 3;
+        hasFactory = factory;
     }
 
     private static final Rules MERGE = new Rules(false, false, false, false, false, false,
@@ -72,14 +84,12 @@ public final class ProjectionBuilder {
 
     private Result build(String id) {
         List<SourceBuilding> kept = new ArrayList<>();
-        boolean hasFactory = rules.ignoreLogistics() && schematic.tiles.stream().anyMatch(tile -> catalog.find(tile.block)
-            .map(block -> block.category() == Category.FACTORY).orElse(false));
         try {
             for (int i = 0; i < schematic.tiles.size(); i++) {
                 MschSchematic.Tile tile = schematic.tiles.get(i);
-                Block block = catalog.find(tile.block).orElseThrow(
-                    () -> new Unsupported("UNKNOWN_BLOCK", tile.block));
-                if (excluded(block, rules, hasFactory)) continue;
+                Block block = blocks[i];
+                if (block == null) throw new Unsupported("UNKNOWN_BLOCK", tile.block);
+                if (excluded(block)) continue;
                 kept.add(new SourceBuilding(i, tile, block, config(tile, block)));
             }
             if (kept.isEmpty()) return new Result(null, Status.EMPTY, List.of());
@@ -88,17 +98,7 @@ public final class ProjectionBuilder {
                 for (int turn = 0; turn < 4; turn++) {
                     Transform orientation = new Transform(turn, mirror == 1);
                     List<Prepared.Building> buildings = new ArrayList<>(kept.size());
-                    for (SourceBuilding source : kept) {
-                        MschSchematic.Tile tile = source.tile();
-                        Block block = source.block();
-                        Transform.Point centre = orientation.applyHalf(
-                            2 * tile.x + block.centerOffsetX2(),
-                            2 * tile.y + block.centerOffsetY2());
-                        Integer rotation = rules.ignoreOrientation() || !block.rotatable() ? null
-                            : orientation.applyRotation(tile.rotation, block.invertFlip());
-                        buildings.add(new Prepared.Building(source.index(), tile.block,
-                            centre.x(), centre.y(), rotation, source.config.key.apply(orientation), source.config.program));
-                    }
+                    for (SourceBuilding source : kept) buildings.add(project(source, orientation));
                     variants.add(new Prepared.Variant(orientation, buildings));
                 }
             }
@@ -108,7 +108,38 @@ public final class ProjectionBuilder {
         }
     }
 
-    private static boolean excluded(Block block, Rules rules, boolean hasFactory) {
+    private Prepared.Building project(SourceBuilding source, Transform orientation) {
+        var tile = source.tile();
+        var block = source.block();
+        var centre = orientation.applyHalf(2 * tile.x + block.centerOffsetX2(), 2 * tile.y + block.centerOffsetY2());
+        Integer rotation = rules.ignoreOrientation() || !block.rotatable() ? null
+            : orientation.applyRotation(tile.rotation, block.invertFlip());
+        return new Prepared.Building(source.index(), tile.block, centre.x(), centre.y(), rotation,
+            source.config.key.apply(orientation), source.config.program);
+    }
+
+    /** Compare just the displayed orientation, using full saved content even for filtered blocks. */
+    public static Map<String, Integer> alignedKeys(SchematicInput input, BlockCatalog catalog, Transform transform) {
+        var data = input.schematic().orElseThrow();
+        var view = new ProjectionBuilder(data, catalog, MERGE, input.formatVersion() == 0, true);
+        var keys = new HashMap<String, Integer>();
+        for (int i = 0; i < data.tiles.size(); i++) {
+            var tile = data.tiles.get(i);
+            var block = view.blocks[i];
+            Config config;
+            try {
+                config = view.config(tile, block);
+            } catch (Unsupported unsupported) {
+                // An ignored block can have an unreadable configuration. Still compare its placement.
+                config = Config.EMPTY;
+            }
+            var building = view.project(new SourceBuilding(i, tile, block, config), transform);
+            keys.put(MatchIndex.key(building, building.x2(), building.y2()), i);
+        }
+        return keys;
+    }
+
+    private boolean excluded(Block block) {
         return switch (block.category()) {
             case POWER_STORAGE -> rules.ignorePowerStorage();
             case LOGISTICS -> rules.ignoreLogistics() && hasFactory;
@@ -116,12 +147,13 @@ public final class ProjectionBuilder {
             case FLUIDS -> rules.ignoreFluids();
             case PUMPS -> rules.ignorePumps();
             case STORAGE -> rules.ignoreStorage();
-            case INFORMATION -> informationMode(block, rules) == Rules.InformationMode.IGNORE_ALL;
+            case INFORMATION -> informationMode(block) == Rules.InformationMode.IGNORE_ALL;
             default -> false;
         };
     }
 
-    private static Rules.InformationMode informationMode(Block block, Rules rules) {
+    private Rules.InformationMode informationMode(Block block) {
+        if (protectInformation) return Rules.InformationMode.KEEP;
         return switch (block.configKind()) {
             case TEXT -> rules.messages();
             case LOGIC_PROGRAM -> rules.processors();
@@ -146,7 +178,7 @@ public final class ProjectionBuilder {
         BridgeLinkMode mode = block.bridgeInfo().linkMode();
         if (kind == ConfigKind.POWER_LINKS || mode == BridgeLinkMode.ALWAYS_IGNORED) return Config.EMPTY;
         if (block.category() == Category.INFORMATION &&
-                informationMode(block, rules) == Rules.InformationMode.IGNORE_CONTENT) return Config.EMPTY;
+                informationMode(block) == Rules.InformationMode.IGNORE_CONTENT) return Config.EMPTY;
         if (mode != BridgeLinkMode.NONE) {
             if (rules.ignoreBridgeState()) return Config.EMPTY;
             var target = bridgeTarget(tile, block);

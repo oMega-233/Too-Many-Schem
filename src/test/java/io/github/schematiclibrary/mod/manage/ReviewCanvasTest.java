@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static io.github.mindustrysim.MschSchematic.tile;
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,6 +38,36 @@ final class ReviewCanvasTest {
         assertEquals(fallback.left().transform(), fallback.right().transform());
         assertSame(upperRight, ReviewCanvas.align(upperRight, null, catalog).left());
         assertSame(plain, ReviewCanvas.align(plain, plain, catalog).left());
+    }
+
+    @Test void markersCompareBothFullLayoutsWithoutMarkingRotatedOrReorderedMatches() throws Exception {
+        var original = side(new Transform(1, false, 10, 0),
+            tile("micro-processor", 0, 0, MschSchematic.writeLogicConfig("end", List.of()), 14, 0),
+            tile("conveyor", 1, 0, null, 0, 0),
+            tile("message", 2, 0, "left", 4, 0),
+            tile("power-node", 3, 0, new MschSchematic.Point[]{MschSchematic.point(0, 2)}, 8, 0),
+            tile("battery", 4, 0, null, 0, 0));
+        var incoming = side(new Transform(0, false),
+            tile("power-node", 5, 3, new MschSchematic.Point[0], 8, 0),
+            tile("conveyor", 5, 1, null, 0, 1),
+            tile("message", 5, 2, "right", 4, 0),
+            tile("micro-processor", 5, 0, MschSchematic.writeLogicConfig("stop", List.of()), 14, 0),
+            tile("copper-wall", 5, 4, null, 0, 0),
+            tile("power-node", 5, 5, null, 0, 0));
+        var markers = new ReviewCanvas.Pair(original, incoming).differences(catalog);
+        assertEquals(Set.of(0, 2, 4), markers.left());
+        assertEquals(Set.of(2, 3, 4, 5), markers.right());
+        assertTrue(new ReviewCanvas.Pair(original, null).differences(catalog).left().isEmpty());
+    }
+
+    @Test void markersRespectMirroredEvenSizeCentersAndShowChangedFacing() throws Exception {
+        var left = side(new Transform(0, true, 14, 0),
+            tile("container", 1, 2, null, 0, 0), tile("conveyor", 0, 0, null, 0, 0));
+        var right = side(new Transform(0, false),
+            tile("container", 5, 2, null, 0, 0), tile("conveyor", 7, 0, null, 0, 0));
+        var markers = new ReviewCanvas.Pair(left, right).differences(catalog);
+        assertEquals(Set.of(1), markers.left());
+        assertEquals(Set.of(1), markers.right());
     }
 
     @Test void messageFollowsPointerAndFlipsInsideBothNarrowAndWideViews() {

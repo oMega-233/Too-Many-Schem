@@ -80,6 +80,9 @@ final class MergePlanTest {
         var tiles = new ArrayList<MschSchematic.Tile>();
         tiles.add(MschSchematic.tile("router", 0, rotated ? 1 : 0, null, 0, 0));
         tiles.add(MschSchematic.tile("message", rotated ? 0 : 1, 0, messageText, 4, 1));
+        // Keep the message optional under the normal review rules, even for this tiny fixture.
+        for (int i = 2; i <= 4; i++)
+            tiles.add(MschSchematic.tile("battery", rotated ? i : 0, rotated ? 1 : i, null, 0, 0));
         if (extra) tiles.add(MschSchematic.tile("router", 4, 4, null, 0, 2));
         return SchematicInput.read(MschSchematic.write(MschSchematic.create(5, 5, Map.of("name", name), tiles)), null);
     }

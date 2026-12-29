@@ -299,7 +299,7 @@ public final class MatchIndex {
         return out.toString();
     }
 
-    private static String key(Prepared.Building tile, int x2, int y2) {
+    static String key(Prepared.Building tile, int x2, int y2) {
         return x2 + "," + y2 + ":" + property(tile);
     }
 

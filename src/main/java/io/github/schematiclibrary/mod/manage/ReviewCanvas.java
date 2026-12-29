@@ -16,6 +16,7 @@ import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import arc.util.Align;
 import io.github.mindustrysim.MschSchematic;
+import io.github.schematiclibrary.compare.ProjectionBuilder;
 import io.github.schematiclibrary.compare.Transform;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
@@ -43,7 +44,20 @@ import java.util.Set;
 public final class ReviewCanvas extends Element {
     private static final Color difference = Color.valueOf("ff4637dc");
 
-    record Pair(Side left, Side right) {}
+    record Pair(Side left, Side right) {
+        Markers differences(BlockCatalog catalog) {
+            if (right == null) return new Markers(Set.of(), Set.of());
+            var a = ProjectionBuilder.alignedKeys(left.file(), catalog, left.transform());
+            var b = ProjectionBuilder.alignedKeys(right.file(), catalog, right.transform());
+            var onlyLeft = new HashSet<Integer>();
+            a.forEach((key, index) -> {
+                if (b.remove(key) == null) onlyLeft.add(index);
+            });
+            return new Markers(onlyLeft, new HashSet<>(b.values()));
+        }
+    }
+
+    record Markers(Set<Integer> left, Set<Integer> right) {}
 
     /** Desktop SchematicViewLayout.storageRotation. Only aligned pairs share this display turn.
      * The four rotated lower-left corners are the original lower-left, upper-left,
@@ -85,7 +99,7 @@ public final class ReviewCanvas extends Element {
     static final class Camera {
         float zoom = 1, panX, panY;
         float fitWidth, fitHeight;
-        boolean showBridges = true;
+        boolean showBridges = true, showDifferences = true;
         int left, bottom, right, top;
 
         Camera() { clear(); }
@@ -141,7 +155,7 @@ public final class ReviewCanvas extends Element {
 
     /** Single-file merge and clipboard previews use the same inspection and camera as either side of a pair. */
     public static void addSingle(BaseDialog dialog, Library lib, SchematicInput input) {
-        var canvas = new ReviewCanvas(lib, Side.single(input), null, new Camera(), false);
+        var canvas = new ReviewCanvas(lib, Side.single(input), Set.of(), new Camera(), false);
         dialog.hidden(canvas::dispose);
         input.source().ifPresent(path -> dialog.cont.add(Management.literal(path.getFileName()))
             .color(Color.lightGray).minWidth(0).ellipsis(true).growX().tooltip(Management.literal(path)).row());
@@ -194,23 +208,16 @@ public final class ReviewCanvas extends Element {
     private Schematic.Stile messageTile;
     private float messageWidth;
 
-    ReviewCanvas(Library lib, Side side, Side other, Camera camera, boolean participating) {
+    ReviewCanvas(Library lib, Side side, Set<Integer> markers, Camera camera, boolean participating) {
         this.lib = lib;
         this.side = side;
         this.camera = camera;
         nativeCopy = lib.decode(side.file());
-        var kept = centers(side);
-        markers = new HashSet<>();
-        if (other != null && kept.size() > other.prepared().size()) {
-            var matched = centers(other);
-            kept.forEach((point, index) -> {
-                if (!matched.containsKey(point)) markers.add(index);
-            });
-        }
+        this.markers = markers;
         if (nativeCopy == null || nativeCopy.tiles.isEmpty()) return;
         var saved = side.file().schematic().orElseThrow();
         if (nativeCopy.tiles.size != saved.tiles.size()) return;
-        var visible = new HashSet<>(kept.values());
+        var visible = participating ? new HashSet<>(centers(side).values()) : Set.<Integer>of();
         var frame = new Camera();
         for (int i = 0; i < nativeCopy.tiles.size; i++) {
             if (participating && side.prepared() != null && !visible.contains(i)) continue;
@@ -342,10 +349,12 @@ public final class ReviewCanvas extends Element {
             boolean inspect = hovering && !dragged;
             inspection.draw(x0, y0, scale, inspect ? view.tileX(mouseX) : -1,
                 inspect ? view.tileY(mouseY) : -1, camera.showBridges);
+            if (!camera.showDifferences) return;
             Draw.color(difference);
             Lines.stroke(Math.max(2f, scale * .08f));
             for (int index : markers) {
                 var tile = transformed.get(index);
+                if (tile == null) continue; // Hidden by the participating-only view.
                 int size = lib.catalog().require(tile.block).size();
                 Lines.rect(x0 + (tile.x - (size - 1) / 2) * scale, y0 + (tile.y - (size - 1) / 2) * scale,
                     size * scale, size * scale);
