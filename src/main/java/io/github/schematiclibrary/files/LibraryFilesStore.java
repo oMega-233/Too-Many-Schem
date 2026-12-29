@@ -1,11 +1,13 @@
 package io.github.schematiclibrary.files;
 
+import arc.util.Strings;
 import io.github.schematiclibrary.merge.MergePlan;
 import io.github.schematiclibrary.schematic.LibraryFiles;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import io.github.schematiclibrary.schematic.SchematicPayload;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -79,12 +81,16 @@ public final class LibraryFilesStore {
     }
 
     /** Check the captured local selection on the disk worker. Each edit still verifies its source. */
-    public Set<Path> writableTagTargets(Collection<Path> candidates) {
+    public Set<Path> writableEditTargets(Collection<Path> candidates) {
         Set<Path> writable = new HashSet<>();
         for (Path file : candidates) {
-            if (Files.isWritable(file) && Files.isWritable(file.getParent())) writable.add(file);
+            if (writable(file)) writable.add(file);
         }
         return writable;
+    }
+
+    private static boolean writable(Path file) {
+        return Files.isWritable(file) && Files.isWritable(file.getParent());
     }
 
     public synchronized Change updateLabels(SchematicInput original, String labels) throws IOException {
@@ -104,6 +110,51 @@ public final class LibraryFilesStore {
         } catch (IOException failure) {
             throw failed("edit", failure);
         }
+    }
+
+    /** Reserve preview names in selection order. A repeated run leaves already numbered copies alone. */
+    public Map<SchematicInput, Path> planRenames(List<SchematicInput> inputs) throws IOException {
+        var names = new LinkedHashMap<SchematicInput, Path>();
+        Set<Path> reserved = new HashSet<>();
+        for (var input : inputs) {
+            Path source = input.source().orElse(null);
+            if (source == null || !LibraryFiles.contains(gameRoot, source) || !writable(source) || !StoredPaths.unlinked(source)) continue;
+            String title = input.schematic().map(s -> s.tags.get("name")).map(Strings::stripColors).orElse("");
+            if (title.isBlank()) continue;
+            String extension = SchematicInput.supportedExtension(source);
+            String cleaned = SchematicSaver.cleanFileName(title, extension);
+            String leaf = source.getFileName().toString();
+            String filename = cleaned.substring(0, cleaned.length() - extension.length())
+                + leaf.substring(leaf.length() - extension.length());
+            for (int suffix = 1; ; suffix++) {
+                Path target = source.resolveSibling(ArchiveService.addNumberBeforeExtension(filename, suffix));
+                if (target.equals(source)) break;
+                if (!reserved.add(target) || Files.exists(target, LinkOption.NOFOLLOW_LINKS)) continue;
+                names.put(input, target);
+                break;
+            }
+        }
+        return Collections.unmodifiableMap(names);
+    }
+
+    public synchronized Change renameAll(Map<SchematicInput, Path> names) throws IOException {
+        if (names.isEmpty()) return new Change(List.of(), null);
+        var inputs = List.copyOf(names.keySet());
+        preflight(inputs, gameRoot);
+        Set<Path> destinations = new HashSet<>();
+        for (var input : inputs) {
+            Path source = input.source().orElseThrow();
+            Path target = names.get(input);
+            if (!source.getParent().equals(target.getParent())
+                || !SchematicInput.supportedExtension(source).equals(SchematicInput.supportedExtension(target)))
+                throw new IOException("A rename must keep the original directory and file type: " + target);
+            if (!destinations.add(target) || Files.exists(target, LinkOption.NOFOLLOW_LINKS))
+                throw new FileAlreadyExistsException(target.toString());
+        }
+        var result = imports.renameBatch(names);
+        var changed = new ArrayList<>(names.values());
+        inputs.forEach(input -> changed.add(input.source().orElseThrow()));
+        return changed(result, changed);
     }
 
     public synchronized Change archive(List<SchematicInput> inputs, Path root, ArchiveMode mode) throws IOException {
@@ -150,6 +201,10 @@ public final class LibraryFilesStore {
     private static Change published(ImportHistory.SaveOutcome outcome, List<SchematicInput> archived) {
         List<Path> paths = additions(outcome.record());
         for (SchematicInput input : archived) paths.add(input.source().orElseThrow());
+        return changed(outcome, paths);
+    }
+
+    private static Change changed(ImportHistory.SaveOutcome outcome, List<Path> paths) {
         return new Change(paths, outcome.logFailure() == null ? null : outcome.logFailure().toString());
     }
 
@@ -259,6 +314,9 @@ public final class LibraryFilesStore {
                     ImportHistory.Record record = imports.undo(item.id(), destinations);
                     requireUndone(record.status(), record.error());
                     List<Path> changed = new ArrayList<>(item.paths());
+                    if (item.kind().equals("RENAME")) {
+                        for (var move : item.batchArchives()) changed.add(StoredPaths.resolve(move.archivedPath()));
+                    }
                     changed.addAll(destinations.values());
                     yield new Change(changed, record.error());
                 }
@@ -292,6 +350,7 @@ public final class LibraryFilesStore {
         for (ArchiveRecord record : settled) {
             if (!moves.contains(record.operationId()) && !interrupted.contains(record.batchId())) continue;
             paths.add(StoredPaths.resolve(record.originalPath()));
+            if (record.mode() == ArchiveRecord.Move.RENAME) paths.add(StoredPaths.resolve(record.archivedPath()));
             if (record.restorePath() != null) paths.add(StoredPaths.resolve(record.restorePath()));
             if (record.error() != null) warnings.add(record.error());
         }

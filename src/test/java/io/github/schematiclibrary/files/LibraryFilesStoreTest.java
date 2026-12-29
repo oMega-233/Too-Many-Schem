@@ -41,6 +41,104 @@ final class LibraryFilesStoreTest {
         after = schematic("Second", 2);
     }
 
+    @Test void renamePreviewReservesNamesPerFolderAndUndoRestoresExactFilesAfterRestart() throws Exception {
+        Path folder = Files.createDirectory(game.resolve("folder"));
+        byte[] raw = schematic("[red]合金（新）[]:组", 2);
+        Path first = Files.write(folder.resolve("a.msch"), raw);
+        Path second = Files.write(folder.resolve("b.msch"), raw);
+        Path collision = Files.write(folder.resolve("合金（新）_组.msch"), after);
+        Path text = Files.writeString(game.resolve("plain.TXT"), Base64.getEncoder().encodeToString(raw) + "\n");
+        byte[] wrapped = Files.readAllBytes(text);
+        Path existing = Files.write(game.resolve("First.msch"), before);
+        var files = List.of(first, second, text, existing).stream().map(SchematicInput::read).toList();
+        var plan = store().planRenames(files);
+        var targets = List.of(folder.resolve("合金（新）_组 (2).msch"), folder.resolve("合金（新）_组 (3).msch"),
+            game.resolve("合金（新）_组.TXT"));
+        assertEquals(targets, List.copyOf(plan.values()));
+        assertEquals(files.subList(0, 3), List.copyOf(plan.keySet()));
+        assertFalse(Files.exists(data));
+        assertTrue(Files.exists(first));
+        var changed = store().renameAll(plan);
+        assertEquals(Set.of(first, second, text, targets.get(0), targets.get(1), targets.get(2)), Set.copyOf(changed.changed()));
+        assertTrue(store().planRenames(targets.stream().map(SchematicInput::read).toList()).isEmpty());
+        assertArrayEquals(raw, Files.readAllBytes(targets.get(0)));
+        assertArrayEquals(raw, Files.readAllBytes(targets.get(1)));
+        assertArrayEquals(wrapped, Files.readAllBytes(targets.get(2)));
+        assertArrayEquals(after, Files.readAllBytes(collision));
+        assertEquals("RENAME", store().latest().kind());
+        assertEquals(3, store().latest().paths().size());
+        assertEquals(Set.copyOf(changed.changed()), Set.copyOf(store().undo().changed()));
+        assertNull(store().latest());
+        assertArrayEquals(raw, Files.readAllBytes(first));
+        assertArrayEquals(raw, Files.readAllBytes(second));
+        assertArrayEquals(wrapped, Files.readAllBytes(text));
+        assertArrayEquals(after, Files.readAllBytes(collision));
+        assertTrue(targets.stream().noneMatch(Files::exists));
+    }
+
+    @Test void preflightRenamesBeforeWritingAndNeverRetargetAcceptedNames() throws Exception {
+        Path first = Files.write(game.resolve("a.msch"), before);
+        Path second = Files.write(game.resolve("b.msch"), after);
+        var plan = store().planRenames(List.of(SchematicInput.read(first), SchematicInput.read(second)));
+        Files.write(second, before);
+        assertThrows(ArchiveService.ContentChangedException.class, () -> store().renameAll(plan));
+        Files.write(second, after);
+        Path occupied = Files.write(game.resolve("Second.msch"), before);
+        assertThrows(IOException.class, () -> store().renameAll(plan));
+        assertTrue(store().history().isEmpty());
+        assertTrue(Files.exists(first));
+        assertTrue(Files.exists(second));
+        assertArrayEquals(before, Files.readAllBytes(occupied));
+        assertThrows(IOException.class, () -> store().renameAll(Map.of(SchematicInput.read(first), root.resolve("escape.msch"))));
+        assertThrows(IOException.class, () -> store().renameAll(Map.of(SchematicInput.read(first), game.resolve("wrong.txt"))));
+    }
+
+    @Test void aConcurrentCollisionDoesNotRetargetOrBlockUndoOfCompletedRenames() throws Exception {
+        Path first = Files.write(game.resolve("a.msch"), before);
+        Path second = Files.write(game.resolve("b.msch"), after);
+        var plan = store().planRenames(List.of(SchematicInput.read(first), SchematicInput.read(second)));
+        var archive = new ArchiveService(data.resolve("archive-history"), (source, target) -> {
+            if (source.equals(second)) Files.write(target, before);
+            Files.move(source, target);
+        });
+        var imports = new ImportHistory(data.resolve("import-history"), archive, new OperationLog(data.resolve("operations.jsonl")));
+        assertThrows(ImportHistory.PartialWrite.class, () -> imports.renameBatch(plan));
+        assertEquals(List.of(first), store().latest().paths());
+        assertFalse(Files.exists(game.resolve("Second (2).msch")));
+        store().undo();
+        assertArrayEquals(before, Files.readAllBytes(game.resolve("Second.msch")));
+        assertArrayEquals(before, Files.readAllBytes(first));
+        assertArrayEquals(after, Files.readAllBytes(second));
+    }
+
+    @Test void interruptedRenameRecoversAndOffersAnAlternateUndoWithoutOverwriting() throws Exception {
+        Path file = Files.write(game.resolve("before.msch"), before);
+        var plan = store().planRenames(List.of(SchematicInput.read(file)));
+        store().renameAll(plan);
+        var batch = store().latest();
+        Path moved = plan.values().iterator().next();
+        setStatus(data.resolve("archive-history").resolve(batch.batchArchives().getFirst().operationId() + ".json"), PREPARED);
+        setStatus(data.resolve("import-history").resolve(batch.id() + ".json"), PREPARED);
+        assertEquals(Set.of(file, moved), Set.copyOf(store().reconcile().changed()));
+        Files.write(file, after);
+        var conflicts = store().latest().restoreConflicts();
+        assertEquals(Map.of(file, game.resolve("before (2).msch")), conflicts);
+        assertThrows(IOException.class, () -> store().undo());
+        store().undoTo(batch.id(), conflicts);
+        assertArrayEquals(after, Files.readAllBytes(file));
+        assertArrayEquals(before, Files.readAllBytes(conflicts.get(file)));
+        assertFalse(Files.exists(moved));
+    }
+
+    @Test void renameSkipsMissingTitlesAndNonLibraryFiles() throws Exception {
+        var blank = SchematicInput.read(Files.write(game.resolve("a.msch"), schematic("[red][]", 3)));
+        var invalid = SchematicInput.read(Files.write(game.resolve("b.msch"), new byte[]{0}));
+        var outside = SchematicInput.read(Files.write(root.resolve("other.msch"), before));
+        assertTrue(store().planRenames(List.of(blank, invalid, outside, SchematicInput.read(before, null))).isEmpty());
+        assertTrue(store().renameAll(Map.of()).changed().isEmpty());
+        assertFalse(Files.exists(data));
+    }
+
     @Test void recoverSelectedArchiveWithoutUndoingNewerChangesOrSplittingBatches() throws Exception {
         Path old = Files.write(game.resolve("old.msch"), before);
         Path recent = Files.write(game.resolve("recent.msch"), after);
@@ -113,7 +211,7 @@ final class LibraryFilesStoreTest {
         try {
             two.toFile().setWritable(false, false);
             org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(two));
-            assertEquals(Set.of(one), store().writableTagTargets(List.of(one, two)));
+            assertEquals(Set.of(one), store().writableEditTargets(List.of(one, two)));
         } finally {
             two.toFile().setWritable(true, true);
         }

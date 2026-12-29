@@ -1,7 +1,7 @@
 package io.github.schematiclibrary.mod.inspect;
 
-import mindustry.graphics.Drawf;
 import arc.graphics.Texture;
+import arc.graphics.g2d.Font;
 import arc.scene.ui.Dialog;
 import arc.util.Align;
 import io.github.mindustrysim.MschSchematic;
@@ -9,6 +9,7 @@ import mindustry.Vars;
 import mindustry.core.Renderer;
 import mindustry.game.Schematic;
 import mindustry.game.Schematic.Stile;
+import mindustry.graphics.Drawf;
 import mindustry.graphics.Lod;
 import mindustry.graphics.Pal;
 import mindustry.ui.Fonts;
@@ -128,8 +129,13 @@ public final class Inspection {
                 float radius = (target.block.size*.5f+.25f)*scale;
                 float unit = scale / Vars.tilesize;
                 Drawf.square(x, y, radius-unit, 45, Pal.place, Pal.gray, unit);
-                Fonts.outline.draw(link.name, x, y+radius+6, Pal.accent, 1f, false, Align.bottom);
+                drawLinkName(Fonts.outline, link.name, x, y, radius);
             }
         }
+    }
+
+    static void drawLinkName(Font font, String name, float x, float y, float radius) {
+        // Font.draw only interprets horizontal alignment. Align.bottom would right-align the run.
+        font.draw(name, x, y + radius + 6, Pal.accent, 1f, false, Align.center);
     }
 }

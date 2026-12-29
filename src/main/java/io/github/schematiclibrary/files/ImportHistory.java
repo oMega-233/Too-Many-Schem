@@ -15,7 +15,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.*;
 
-/** Durable operation groups for imports, saves and batch archives. ArchiveService owns file moves. */
+/** Durable operation groups for imports, saves and batch moves. ArchiveService owns file moves. */
 public final class ImportHistory {
     private static final int SCHEMA = 1;
     private final Path directory;
@@ -160,27 +160,46 @@ public final class ImportHistory {
                 throw new IOException("An archived schematic is outside the selected library: " + source);
         }
 
+        return moveBatch(batch, "ARCHIVE_BATCH", (id, input) ->
+            archiveOne(id, input, library, mode, "Could not archive schematic: "));
+    }
+
+    synchronized SaveOutcome renameBatch(Map<SchematicInput, Path> names) throws IOException {
+        return moveBatch(names.keySet(), "RENAME", (id, input) -> {
+            Path source = input.source().orElseThrow();
+            var moved = archive.rename(source, MergePlan.digest(input.sourceBytes()), id, names.get(input));
+            return movedLink(input, moved, "Could not rename schematic: ");
+        });
+    }
+
+    @FunctionalInterface
+    private interface BatchMove {
+        ArchiveLink move(String id, SchematicInput input) throws IOException;
+    }
+
+    private SaveOutcome moveBatch(Collection<SchematicInput> batch, String kind, BatchMove move) throws IOException {
+        boolean rename = kind.equals("RENAME");
         String id = UUID.randomUUID().toString();
         List<ArchiveLink> archived = new ArrayList<>();
-        Record record = new Record(SCHEMA, id, "ARCHIVE_BATCH", now(), ArchiveStatus.PREPARED,
+        Record record = new Record(SCHEMA, id, kind, now(), ArchiveStatus.PREPARED,
             List.of(), List.of(), 0, 0, 0, 0, null);
         write(record, false);
         IOException logFailure = null;
         try {
             for (SchematicInput input : batch) {
-                archived.add(archiveOne(id, input, library, mode, "Could not archive schematic: "));
-                logFailure = tryLog(logFailure, "logArchive", archived.getLast().schematicName(),
+                archived.add(move.move(id, input));
+                logFailure = tryLog(logFailure, rename ? "logRename" : "logArchive", archived.getLast().schematicName(),
                     input.source().orElseThrow().getFileName().toString());
             }
             record = record.withArchives(archived).withStatus(ArchiveStatus.APPLIED, null);
             write(record, true);
         } catch (IOException | RuntimeException failure) {
-            var result = recordFailure(id, "archive batch", failure);
+            var result = recordFailure(id, rename ? "rename" : "archive batch", failure);
             if (result != null && result.status() == ArchiveStatus.APPLIED)
                 throw new PartialWrite(failure, result, batch.size());
             throw failure;
         }
-        logFailure = tryLog(logFailure, "logArchiveBatch", Integer.toString(record.archives().size()));
+        logFailure = tryLog(logFailure, rename ? "logRenameBatch" : "logArchiveBatch", Integer.toString(record.archives().size()));
         return new SaveOutcome(record, logFailure);
     }
 
@@ -192,6 +211,11 @@ public final class ImportHistory {
                                    String failurePrefix) throws IOException {
         Path source = input.source().orElseThrow();
         ArchiveRecord moved = archive.archive(source, MergePlan.digest(input.sourceBytes()), library, mode, id);
+        return movedLink(input, moved, failurePrefix);
+    }
+
+    private static ArchiveLink movedLink(SchematicInput input, ArchiveRecord moved, String failurePrefix) throws IOException {
+        Path source = input.source().orElseThrow();
         if (moved.status() != ArchiveStatus.APPLIED)
             throw new IOException(moved.error() == null ? failurePrefix + source : moved.error());
         return new ArchiveLink(moved.operationId(), displayName(input, source));
@@ -378,7 +402,7 @@ public final class ImportHistory {
                         + (restored.error() == null ? "" : restored.error()));
                 if (restored.status() != ArchiveStatus.UNDONE)
                     return review(record, restored.error() == null ? "Could not restore replaced schematic: " + old.originalPath() : restored.error());
-                logFailure = tryLog(logFailure, "logUndoArchive", link.schematicName(),
+                logFailure = tryLog(logFailure, record.kind().equals("RENAME") ? "logUndoRename" : "logUndoArchive", link.schematicName(),
                     destination.getFileName().toString());
             }
         }
@@ -479,7 +503,7 @@ public final class ImportHistory {
                     || record.status() == null || record.files() == null || record.archives() == null
                     || record.createdAt() == null || record.kind() == null
                     || !(record.kind().equals("MERGE") || record.kind().equals("SAVE")
-                        || record.kind().equals("ARCHIVE_BATCH")))
+                        || record.kind().equals("ARCHIVE_BATCH") || record.kind().equals("RENAME")))
                 throw new IOException("Invalid import undo record: " + path);
             Instant.parse(record.createdAt());
             return record;

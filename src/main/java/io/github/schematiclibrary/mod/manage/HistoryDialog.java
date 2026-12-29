@@ -214,7 +214,8 @@ final class HistoryDialog extends BaseDialog {
         item.standalonePaths().forEach(path -> text.add(literal(path)));
         for (var archive : archives) {
             text.add(status(archive.status()) + "  " + literal(StoredPaths.resolve(archive.originalPath())));
-            text.add(lib.t("Archive location", "归档位置") + "  " + literal(StoredPaths.resolve(archive.archivedPath())));
+            String location = item.kind().equals("RENAME") ? lib.t("Renamed to", "重命名为") : lib.t("Archive location", "归档位置");
+            text.add(location + "  " + literal(StoredPaths.resolve(archive.archivedPath())));
             if (archive.restorePath() != null)
                 text.add(lib.t("Restore location", "恢复位置") + "  " + literal(StoredPaths.resolve(archive.restorePath())));
             if (archive.error() != null) text.add(literal(archive.error()));
@@ -378,6 +379,9 @@ final class HistoryDialog extends BaseDialog {
             case "logImport" -> lib.t("Added", "加入");
             case "logSave", "SAVE" -> lib.t("Save copy", "保存副本");
             case "logUndoImport" -> lib.t("Remove saved file", "撤销加入");
+            case "logRename" -> lib.t("Rename", "重命名");
+            case "logRenameBatch", "RENAME" -> lib.t("Rename files", "批量重命名文件");
+            case "logUndoRename" -> lib.t("Undo rename", "撤销重命名");
             case "logEdit", "EDIT" -> lib.t("Edit schematic", "编辑蓝图");
             case "logUndoEdit" -> lib.t("Undo edit", "撤销编辑");
             case "logMerge", "MERGE" -> lib.t("Merge", "合并");

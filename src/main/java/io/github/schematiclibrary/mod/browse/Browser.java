@@ -58,6 +58,8 @@ public final class Browser {
     private BlockPicker.Results content;
     private List<String> stockTags = List.of();
     private List<BrowseEntry> batchResults = List.of();
+    private BatchSelection selection;
+    private Table batchMenu;
     private CardGrid grid;
     private BlockPicker picker;
     private boolean showPicker;
@@ -71,7 +73,7 @@ public final class Browser {
         if (lib.browser()) new Browser(lib);
         else if (lib.history()) new ArchiveHook(lib);
         if (lib.browser() || lib.history()) {
-            Dialogs.shortcuts(Vars.ui.schematics, lib.history() ? () -> lib.undo(() -> {}) : null,
+            Dialogs.shortcuts(Vars.ui.schematics, () -> lib.undo(() -> {}),
                 lib.browser() ? () -> ClipboardPreview.show(lib) : null);
         }
     }
@@ -80,13 +82,16 @@ public final class Browser {
         this.lib = lib;
         this.dialog = dialog;
         local = actions == null;
-        index = new BrowseIndex(lib.catalog(), Vars.content::block, actions != null && actions.merging());
+        index = new BrowseIndex(lib.catalog(), Vars.content::block, actions != null && actions.compact());
         query = index.query;
         rows = index.rows;
         showPicker = lib.filters();
         dialog.hidden(() -> {
             open = submit = false;
             justSaved = null;
+            if (batchMenu != null) batchMenu.remove();
+            selection = null;
+            batchMenu = null;
             extractionSession++;
             scroll = pane.getScrollY();
             grid.release();
@@ -101,7 +106,13 @@ public final class Browser {
         // be gone by the time the game update runs, particularly while a map is paused.
         dialog.addCaptureListener(new InputListener() {
             @Override public boolean keyDown(InputEvent event, KeyCode key) {
-                if (!open || !search.hasKeyboard() || Dialogs.top() != dialog) return false;
+                if (!open || Dialogs.top() != dialog) return false;
+                if (selection != null && (key == KeyCode.escape || key == KeyCode.back)) {
+                    toggleBatch();
+                    event.stop();
+                    return true;
+                }
+                if (!search.hasKeyboard()) return false;
                 if (key == Binding.chat.value.key) {
                     submit = true;
                     filter(false);
@@ -140,7 +151,7 @@ public final class Browser {
     }
 
     /** Management supplies the snapshot and extra card actions. No native hooks or global event handlers. */
-    public record Snapshot(Supplier<Path> root, boolean merging, BiConsumer<Table, SchematicInput> actions,
+    public record Snapshot(Supplier<Path> root, boolean compact, BiConsumer<Table, SchematicInput> actions,
                            Map<SchematicInput, String> unsupported) {}
 
     public static Browser files(Library lib, BaseDialog host, Snapshot actions) {
@@ -168,7 +179,7 @@ public final class Browser {
         pane = dialog.cont.pane(t -> {}).scrollX(false).grow().get();
         grid = new CardGrid(lib, pane, actions);
         mountControls();
-        content.name = actions.merging() ? "additions-grid" : "target-grid";
+        content.name = actions.compact() ? "additions-grid" : "target-grid";
         dialog.shown(this::focus);
     }
 
@@ -196,6 +207,7 @@ public final class Browser {
         // the filtered grid gets a chance to resolve the current selection.
         Reflect.set(SchematicsDialog.class, dialog, "firstSchematic", null);
         grid = new CardGrid(lib, Vars.ui.schematics, pane);
+        grid.selecting(selection);
         search.setText(query.rawText());
         search.setCursorPosition(query.rawText().length());
         Reflect.set(SchematicsDialog.class, dialog, "search", query.rawText());
@@ -222,12 +234,6 @@ public final class Browser {
         ((Table)search.parent).getCell(search).minWidth(0).padLeft(8);
         toolbar((Table)search.parent);
         Table tagRow = (Table)tagPane.parent;
-        if (local) {
-            String batch = lib.t("Edit tags for filtered schematics", "批量编辑筛选结果的标签");
-            tagRow.button(Icon.tags, () -> {
-                if (!batchResults.isEmpty()) new BatchTags(lib, batchResults, rows).show();
-            }).name("batch-tags").size(42).tooltip(batch).disabled(b -> batchResults.isEmpty());
-        }
         tagRow.button(Icon.downOpen, Styles.emptyTogglei, () -> {
             expanded = !expanded;
             tags();
@@ -352,6 +358,7 @@ public final class Browser {
         var results = index.matches();
         boolean waiting = !pending.isEmpty() || local && !lib.ready();
         batchResults = waiting ? List.of() : results;
+        if (selection != null) selection.results(results);
         count.setText(results.size() + " / " + rows.size() + (waiting ? " …" : "")
             + (failures == 0 ? "" : " [orange]! " + failures));
         if (grid.set(results)) {
@@ -385,7 +392,7 @@ public final class Browser {
                 });
         }).padLeft(8).padRight(8);
         // Keep the native search field wide enough to type into on a small window.
-        boolean wrap = Core.graphics.getWidth() < Scl.scl(local ? (lib.history() ? 935 : 780) : 570);
+        boolean wrap = Core.graphics.getWidth() < Scl.scl(local ? (lib.history() ? 1060 : 905) : 570);
         if (wrap) row.row();
         var actions = row.table().growX().colspan(wrap ? 3 : 1).get();
         count = actions.add("").padLeft(6).padRight(4).growX().get();
@@ -419,9 +426,43 @@ public final class Browser {
             if (lib.history()) {
                 Management.undoHint(lib, actions.button(Icon.undo, Styles.emptyi, () -> lib.undo(() -> {})).get());
             }
+            actions.button(lib.t("Batch", "批量操作"), Icon.downOpen, Styles.flatTogglet, 18f, this::toggleBatch)
+                .name("batch-toggle").width(130).checked(b -> selection != null)
+                .disabled(b -> selection == null && batchResults.isEmpty());
         }
         row.row();
         chips = row.table().colspan(wrap ? 3 : 4).left().growX().get();
+    }
+
+    private void toggleBatch() {
+        if (selection == null) {
+            var batch = new BatchSelection();
+            selection = batch;
+            batch.results(batchResults);
+            batchMenu = new Table(Styles.black9);
+            batchMenu.name = "batch-menu";
+            batchMenu.table(row -> {
+                row.check("", null).name("batch-select-all").checked(b -> batch.count() == batch.size())
+                    .size(40).get().clicked(() -> batch.all(batch.count() != batch.size()));
+                row.label(() -> lib.t("Selected  ", "已选  ") + batch.count() + " / " + batch.size())
+                    .name("batch-count").growX();
+            }).growX().row();
+            for (var action : BatchDialog.Action.values()) {
+                batchMenu.button(action.title(lib), action.icon(), Styles.flatt, 24, () -> {
+                    var selected = batch.selected();
+                    if (!selected.isEmpty()) new BatchDialog(lib, action, selected, rows, () -> {
+                        if (selection == batch) toggleBatch();
+                    }).show();
+                }).name("batch-" + action.key()).disabled(b -> batchResults.isEmpty() || batch.count() == 0)
+                    .growX().height(42).with(button -> button.marginLeft(12)).row();
+            }
+        } else {
+            selection = null;
+            batchMenu = null;
+        }
+        grid.selecting(selection);
+        showResults();
+        dialog.requestKeyboard();
     }
 
     private void dimensions(Table actions) {
@@ -438,7 +479,7 @@ public final class Browser {
 
     private void showResults() {
         if (showPicker && picker == null) picker = new BlockPicker(lib, query, rows, () -> apply(true), this::dimensions);
-        content.show(pane, showPicker ? picker : null);
+        content.show(pane, showPicker ? picker : null, batchMenu);
         // Dialog defaults to 3 units of padding on both its stack and content cells.
         var body = dialog.cont.getCell(content);
         body.padRight(showPicker ? -3 - dialog.getMarginRight() / Scl.scl() : 3)

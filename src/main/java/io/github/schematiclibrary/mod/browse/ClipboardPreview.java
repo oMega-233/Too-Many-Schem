@@ -32,7 +32,7 @@ final class ClipboardPreview {
             dialog.setFillParent(true);
             var data = input.schematic().orElseThrow();
             String name = data.tags.getOrDefault("name", lib.t("Clipboard", "剪贴板"));
-            dialog.cont.add(Dialogs.fittedLabel(name)).maxWidth(480).ellipsis(true).tooltip(name).row();
+            dialog.cont.add(Dialogs.fittedLabel(name)).maxWidth(480).ellipsis(true).with(Dialogs::showOverflow).row();
             ReviewCanvas.addSingle(dialog, lib, input);
             if (lib.management()) {
                 dialog.buttons.button(lib.t("Compare", "比较"), Icon.zoom, () -> Management.compareClipboard(lib, input));

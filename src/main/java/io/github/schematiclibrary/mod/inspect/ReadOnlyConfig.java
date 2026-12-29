@@ -16,6 +16,7 @@ import arc.scene.ui.layout.Table;
 import arc.scene.ui.layout.WidgetGroup;
 import arc.util.Align;
 import io.github.mindustrysim.MschSchematic;
+import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import io.github.schematiclibrary.schematic.BuildingInspector;
 import io.github.schematiclibrary.schematic.BuildingInspector.Link;
@@ -171,10 +172,10 @@ public final class ReadOnlyConfig extends Dialog {
             row.defaults().left().minWidth(0).padLeft(4);
             name = name.replace("[", "[[");
             target = target.replace("[", "[[");
-            row.add(name).uniformX().growX().ellipsis(true).tooltip(name);
-            row.add(offset).width(88).ellipsis(true).tooltip(offset);
+            row.add(name).uniformX().growX().ellipsis(true).with(Dialogs::showOverflow);
+            row.add(offset).width(88).ellipsis(true).with(Dialogs::showOverflow);
             row.add(position).width(134).ellipsis(true);
-            row.add(target).uniformX().growX().ellipsis(true).tooltip(target);
+            row.add(target).uniformX().growX().ellipsis(true).with(Dialogs::showOverflow);
         }
 
         private static String pair(int x, int y) { return x + ", " + y; }

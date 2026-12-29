@@ -2,11 +2,15 @@ package io.github.schematiclibrary.mod;
 
 import arc.Core;
 import arc.func.Boolf;
+import arc.func.Prov;
 import arc.input.KeyCode;
+import arc.scene.Element;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
 import arc.scene.ui.Dialog;
 import arc.scene.ui.Label;
+import arc.scene.ui.Tooltip;
+import mindustry.ui.Styles;
 
 /** Scene.getDialog() only checks direct keyboard/scroll focus, which can be a child control. */
 public final class Dialogs {
@@ -19,6 +23,27 @@ public final class Dialogs {
                 return (float)Math.ceil(super.getPrefWidth());
             }
         };
+    }
+
+    public static void showOverflow(Label label) {
+        showOverflow(label, label::getText);
+    }
+
+    /** Check the current width on entry, including paths shortened before Arc applies ellipsis. */
+    public static void showOverflow(Label label, Prov<CharSequence> fullText) {
+        label.addListener(new Tooltip(t -> t.background(Styles.black9).margin(8f)) {
+            @Override public void show(Element actor, float x, float y) {
+                var text = fullText.get();
+                if (!clipped(label, text)) return;
+                container.clearChildren();
+                container.add(text).width(380).wrap();
+                super.show(actor, x, y);
+            }
+        });
+    }
+
+    static boolean clipped(Label label, CharSequence text) {
+        return !text.isEmpty() && (!label.textEquals(text) || label.getPrefWidth() > label.getWidth());
     }
 
     public static Dialog top() {

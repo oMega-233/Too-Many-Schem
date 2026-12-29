@@ -232,7 +232,7 @@ final class ReviewPanel extends Table {
             }
         };
         return parent.add(label).name("review-root").labelAlign(Align.left).minWidth(0f).growX().ellipsis(true)
-            .tooltip(Management.hint(() -> root.get() == null ? empty : literal(root.get())));
+            .with(l -> Dialogs.showOverflow(l, () -> root.get() == null ? empty : literal(root.get())));
     }
 
     static String fitPath(String path, float width, ToDoubleFunction<String> measure) {
@@ -411,14 +411,11 @@ final class ReviewPanel extends Table {
                     : report.relativePath(side.file());
                 title.table(names -> {
                     names.add(name).name(first ? "review-title-left" : "review-title-right").ellipsis(true)
-                        .growX().minWidth(0f).labelAlign(Align.left).row();
+                        .growX().minWidth(0f).labelAlign(Align.left).with(Dialogs::showOverflow).row();
                     names.add(source).name(first ? "review-file-left" : "review-file-right")
-                        .color(Pal.lightishGray).ellipsis(true).growX().minWidth(0f).labelAlign(Align.left);
-                }).growX().minWidth(0f).tooltip(tip -> {
-                    tip.background(Styles.black9).margin(8);
-                    tip.add(lib.t("Schematic  ", "蓝图名  ") + name).width(360f).wrap().row();
-                    tip.add(lib.t("File  ", "文件  ") + source).width(360f).wrap();
-                });
+                        .color(Pal.lightishGray).ellipsis(true).growX().minWidth(0f).labelAlign(Align.left)
+                        .with(Dialogs::showOverflow);
+                }).growX().minWidth(0f);
                 title.button(Icon.copy, Styles.emptyi, () -> {
                     Core.app.setClipboardText(Base64.getEncoder().encodeToString(side.file().rawBytes()));
                     Vars.ui.showInfoFade("@copied");
@@ -432,20 +429,16 @@ final class ReviewPanel extends Table {
                 info.add(canvas.dimensions(schematic)).name("review-dimensions")
                     .color(arc.graphics.Color.lightGray).padRight(8);
                 if (!labels.isBlank()) info.add(Dialogs.fittedLabel(labels)).name("review-tags").ellipsis(true).minWidth(0f)
-                    .padRight(8f).tooltip(labels);
+                    .padRight(8f).with(Dialogs::showOverflow);
                 // Description and preview status share what remains after the dimensions and tags.
                 var extra = new Table() {
                     @Override public float getPrefWidth() { return 0; }
                 };
-                if (!description.isBlank()) extra.add("[lightgray]" + description.replace('\n', ' ')).ellipsis(true)
-                    .minWidth(0f).growX().labelAlign(Align.left).tooltip(tip -> {
-                        tip.background(Styles.black9).margin(8f);
-                        tip.add(description).wrap().width(360f);
-                    });
+                if (!description.isBlank()) extra.add(description.replace('\n', ' ')).color(arc.graphics.Color.lightGray)
+                    .ellipsis(true).minWidth(0f).growX().labelAlign(Align.left)
+                    .with(label -> Dialogs.showOverflow(label, () -> description));
                 extra.label(canvas::status).ellipsis(true).minWidth(0f).right().expandX().fillX().labelAlign(Align.right)
-                    .tooltip(tip -> {
-                        if (!canvas.status().isEmpty()) Management.hint(canvas::status).get(tip);
-                    });
+                    .with(Dialogs::showOverflow);
                 info.add(extra).growX().minWidth(0f);
             }).growX().height(24).padLeft(6).padRight(6).row();
             if (canvas.available()) pane.add(canvas).grow().row();
@@ -475,12 +468,12 @@ final class ReviewPanel extends Table {
                     }
                     results.member(first, chosen);
                     preview();
-                }).checked(side == results.side(first)).growX().minWidth(0f).height(56f)
-                    .tooltip(Management.hint(() -> path));
+                }).checked(side == results.side(first)).growX().minWidth(0f).height(56f);
                 choice.get().margin(6f);
                 choice.get().row();
-                choice.get().add("[lightgray]" + path).minWidth(0f).growX().ellipsis(true).labelAlign(Align.left);
-                choice.get().getLabelCell().minWidth(0f).growX().ellipsis(true);
+                choice.get().add(path).color(arc.graphics.Color.lightGray).minWidth(0f).growX()
+                    .ellipsis(true).labelAlign(Align.left).with(Dialogs::showOverflow);
+                choice.get().getLabelCell().minWidth(0f).growX().ellipsis(true).with(Dialogs::showOverflow);
                 choice.get().getLabel().setAlignment(Align.left);
                 choice.row();
             }

@@ -21,6 +21,7 @@ import io.github.schematiclibrary.compare.Transform;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.display.DisplayOverlay;
+import io.github.schematiclibrary.mod.edit.StorageRotation;
 import io.github.schematiclibrary.mod.inspect.Inspection;
 import io.github.schematiclibrary.mod.inspect.ReadOnlyConfig;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Side;
@@ -73,21 +74,7 @@ public final class ReviewCanvas extends Element {
     }
 
     private static int storageTurn(Side side, BlockCatalog catalog) {
-        Transform.Point storage = null;
-        var bounds = new Camera();
-        for (var tile : side.file().schematic().orElseThrow().tiles) {
-            var block = catalog.find(tile.block).orElse(null);
-            var center = side.transform().applyHalf(2 * tile.x + (block == null ? 0 : block.centerOffsetX2()),
-                2 * tile.y + (block == null ? 0 : block.centerOffsetY2()));
-            bounds.include(center.x(), center.y(), block == null ? 1 : block.size());
-            if (storage == null && block != null && block.category() == BlockCatalog.Category.STORAGE) storage = center;
-        }
-        if (storage == null) return -1;
-        boolean right = bounds.right - storage.x() < storage.x() - bounds.left;
-        boolean upper = bounds.top - storage.y() < storage.y() - bounds.bottom;
-        if (!right) return upper ? 1 : 0;
-        // The desktop loop takes the first minimum, hence top-right wins a vertical tie.
-        return bounds.top - storage.y() <= storage.y() - bounds.bottom ? 2 : 3;
+        return StorageRotation.toBottomLeft(side.file().schematic().orElseThrow(), side.transform(), catalog);
     }
 
     /** Origin and pointer are local to this pane, even when the camera spans a pair. */
@@ -182,7 +169,7 @@ public final class ReviewCanvas extends Element {
         header.table(info -> {
             info.add(dimensions(data))
                 .color(Color.lightGray);
-            if (!tags.isBlank()) info.add(Dialogs.fittedLabel(tags)).padLeft(12).minWidth(0).ellipsis(true).tooltip(tags);
+            if (!tags.isBlank()) info.add(Dialogs.fittedLabel(tags)).padLeft(12).minWidth(0).ellipsis(true).with(Dialogs::showOverflow);
         }).growX().padBottom(4).row();
         if (!description.isBlank()) {
             header.pane(Styles.smallPane, pane -> pane.add(description).wrap().growX())

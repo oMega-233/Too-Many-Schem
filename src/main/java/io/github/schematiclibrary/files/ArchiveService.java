@@ -81,10 +81,24 @@ public final class ArchiveService {
             }
         }
 
-        Path archivedPath = firstAvailableTarget(sourcePath, libraryPath, mode);
+        Target next = () -> firstAvailableTarget(sourcePath, libraryPath, mode);
+        return move(sourcePath, expectedDigest, batchId, schematicName, ArchiveRecord.Move.valueOf(mode.name()), next.get(), next);
+    }
+
+    /** A rename must use the exact name shown during preview, even if another name has since become free. */
+    synchronized ArchiveRecord rename(Path source, String expectedDigest, String batchId, Path target) throws IOException {
+        StoredPaths.requireUnlinked(source);
+        return move(source, expectedDigest, batchId, null, ArchiveRecord.Move.RENAME, target, null);
+    }
+
+    @FunctionalInterface
+    private interface Target { Path get() throws IOException; }
+
+    private ArchiveRecord move(Path sourcePath, String expectedDigest, String batchId, String schematicName,
+                               ArchiveRecord.Move mode, Path target, Target retry) throws IOException {
         String now = now();
         ArchiveRecord record = new ArchiveRecord(SCHEMA_VERSION, UUID.randomUUID().toString(), batchId,
-                sourcePath.toString(), archivedPath.toString(), null, mode, expectedDigest,
+                sourcePath.toString(), target.toString(), null, mode, expectedDigest,
                 ArchiveStatus.PREPARED, null, now, now, schematicName);
 
         // This write must finish before the file move begins.
@@ -93,8 +107,9 @@ public final class ArchiveService {
         while (true) {
             try {
                 if (!matches(sourcePath, expectedDigest)) {
-                    record = record.withState(ArchiveStatus.NEEDS_REVIEW, null,
-                            "Source content changed after the operation was prepared.", now());
+                    // No move has run. A failed rename must not block undo of the completed subset.
+                    var status = mode == ArchiveRecord.Move.RENAME ? ArchiveStatus.FAILED : ArchiveStatus.NEEDS_REVIEW;
+                    record = record.withState(status, null, "Source content changed after the operation was prepared.", now());
                     writeRecord(record, true);
                     return record;
                 }
@@ -103,8 +118,11 @@ public final class ArchiveService {
             } catch (FileAlreadyExistsException collision) {
                 // The no-replace move is the final authority. If another process took the name
                 // after it was selected, persist a new candidate and retry without overwriting it.
-                Path next = firstAvailableTarget(sourcePath, libraryPath, mode);
-                record = record.withArchivedPath(next.toString(), now());
+                if (retry == null) {
+                    writeRecord(record.withState(ArchiveStatus.FAILED, null, collision.toString(), now()), true);
+                    throw collision;
+                }
+                record = record.withArchivedPath(retry.get().toString(), now());
                 writeRecord(record, true);
             } catch (IOException failure) {
                 return recoverArchiveFailure(record, failure);

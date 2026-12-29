@@ -3,8 +3,10 @@ package io.github.schematiclibrary.mod.browse;
 import arc.Core;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
 import arc.graphics.g2d.Lines;
 import arc.input.KeyCode;
+import arc.math.geom.Intersector;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
 import arc.scene.ui.Button;
@@ -57,6 +59,7 @@ final class CardGrid extends WidgetGroup {
     private Window bound;
     private int columns = 1, selected;
     private TextField search;
+    private BatchSelection selection;
 
     CardGrid(Library lib, SchematicsDialog dialog, ScrollPane pane) {
         this(lib, dialog, pane, null);
@@ -72,6 +75,7 @@ final class CardGrid extends WidgetGroup {
         this.pane = pane;
         this.incoming = incoming;
         setTransform(false);
+        if (incoming == null) addCaptureListener(new Sweep());
         addListener(new InputListener() {
             @Override public boolean keyDown(InputEvent event, KeyCode key) {
                 if (!hasKeyboard() || !isDescendantOf(Dialogs.top()) || modified()) return false;
@@ -90,6 +94,46 @@ final class CardGrid extends WidgetGroup {
                 return true;
             }
         });
+    }
+
+    void selecting(BatchSelection next) {
+        if (selection == next) return;
+        selection = next;
+        for (var card : visible.values()) {
+            card.controls.clearChildren();
+            card.actions(card.controls);
+        }
+    }
+
+    /** Capture the stroke before a card can place the schematic or open a dialog. */
+    private final class Sweep extends InputListener {
+        private float lastX, lastY;
+        private boolean checked;
+
+        @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
+            if (selection == null || button != KeyCode.mouseLeft) return false;
+            for (var card : visible.values()) {
+                if (x < card.x || x > card.x + card.getWidth() || y < card.y || y > card.y + card.getHeight()) continue;
+                checked = !selection.checked(card.entry);
+                selection.set(card.entry, checked);
+                lastX = x;
+                lastY = y;
+                requestKeyboard();
+                event.stop();
+                return true;
+            }
+            return false;
+        }
+
+        @Override public void touchDragged(InputEvent event, float x, float y, int pointer) {
+            if (selection == null) return;
+            for (var card : visible.values()) {
+                if (Intersector.intersectSegmentRectangle(lastX, lastY, x, y, card.x, card.y,
+                    card.getWidth(), card.getHeight())) selection.set(card.entry, checked);
+            }
+            lastX = x;
+            lastY = y;
+        }
     }
 
     private static boolean modified() {
@@ -206,7 +250,9 @@ final class CardGrid extends WidgetGroup {
     }
 
     private void activate(BrowseEntry entry) {
-        if (incoming != null || Vars.state.isMenu()) {
+        if (selection != null) {
+            selection.set(entry, !selection.checked(entry));
+        } else if (incoming != null || Vars.state.isMenu()) {
             inspect(entry);
         } else if (!Vars.state.rules.schematicsAllowed) {
             Vars.ui.showInfo("@schematic.disabled");
@@ -250,6 +296,7 @@ final class CardGrid extends WidgetGroup {
     private final class Card extends Button {
         final BrowseEntry entry;
         final Schematic imageSource;
+        final Table controls;
         final int index;
 
         Card(int index) {
@@ -260,7 +307,7 @@ final class CardGrid extends WidgetGroup {
             getStyle().up = Tex.pane;
             top();
             margin(0);
-            table(this::actions).growX().height(actionHeight);
+            controls = table(this::actions).growX().height(actionHeight).get();
             row();
             Stack preview = new Stack();
             if (imageSource != null) {
@@ -290,6 +337,11 @@ final class CardGrid extends WidgetGroup {
 
         @Override public void draw() {
             super.draw();
+            if (selection != null && !selection.checked(entry)) {
+                Draw.color(Color.black, .42f * parentAlpha);
+                Fill.crect(x, y, width, height - Scl.scl(actionHeight));
+                Draw.reset();
+            }
             if (CardGrid.this.hasKeyboard() && selected == index || imageSource == null && isOver()) {
                 Draw.color(Pal.accent, parentAlpha);
                 Lines.stroke(Scl.scl(2));
@@ -311,7 +363,7 @@ final class CardGrid extends WidgetGroup {
             overlay.table(Styles.black3, title -> title.add(name).name("schematic-title").style(Styles.outlineLabel)
                 .color(Color.white).top().growX().maxWidth(192f).ellipsis(true)
                 .labelAlign(Align.center)).growX().margin(1).pad(4).maxWidth(192f).padBottom(0);
-            if (incoming != null && !incoming.merging() && entry.enumerated) {
+            if (incoming != null && !incoming.compact() && entry.enumerated) {
                 overlay.row();
                 overlay.table(Styles.black3, title -> title.add(filename()).name("source-filename")
                     .style(Styles.outlineLabel).color(Pal.lightishGray).fontScale(.9f)
@@ -338,6 +390,10 @@ final class CardGrid extends WidgetGroup {
         }
 
         private void actions(Table buttons) {
+            if (selection != null) {
+                buttons.left().check("", null).name("batch-check-" + index).size(44).checked(b -> selection.checked(entry));
+                return;
+            }
             Schematic s = entry.nativeRow;
             boolean local = entry.input != null && lib.writable(entry.input);
             buttons.left();

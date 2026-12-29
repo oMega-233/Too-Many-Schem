@@ -24,9 +24,14 @@ Back up your schematics before your first bulk edit or merge. Keep the
 Open **Schematics** as usual. Search by name, description or tag. Enable **Messages**
 or **Mlog** to look inside message blocks or processor code.
 In the block palette, left-click to require a block, right-click to exclude it,
-or hold to set a quantity range. Batch tag changes affect the entire filtered list.
+or hold to set a quantity range.
 
 ![Schematic browser with tags, search scopes, size limits and block filters](screenshots/browser.png)
+
+Click **Batch** to select every matching schematic. Click or drag across cards
+to adjust the selection. Edit tags, rotate core layouts, rename files to match
+titles or erase block types. Preview the changes, accept and confirm. **Ctrl+Z**
+undoes the whole batch in the browser.
 
 Supported logic displays show a preview in the browser. Open details to view
 animated drawings. Previews use a limited evaluator and can miss drawings that
@@ -41,7 +46,6 @@ No map, resources or live buildings are involved.
 - **Ctrl+Z / Ctrl+Y** undo or redo a draft change.
 - **Ctrl+S** saves changes. **Ctrl+Shift+S** saves a copy.
 - Single-schematic tag changes save immediately without an undo step.
-  A batch tag edit is one undoable operation.
 - If a block or content mapping cannot be resolved safely, the schematic opens read-only.
 
 ## Compare and recover

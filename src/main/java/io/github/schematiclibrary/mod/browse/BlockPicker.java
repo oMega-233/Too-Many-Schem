@@ -36,6 +36,7 @@ final class BlockPicker extends Table {
     private final List<BrowseEntry> rows;
     private final Runnable changed;
     private final BlockPalette palette;
+    private final boolean removal;
     private final Table selected = new Table();
     private final int[] active = new int[3];
     private final Set<Category> marked = new LinkedHashSet<>();
@@ -48,20 +49,33 @@ final class BlockPicker extends Table {
     private String term = "";
 
     BlockPicker(Library lib, BrowseQuery query, List<BrowseEntry> rows, Runnable changed, Cons<Table> dimensions) {
+        this(lib, query, rows, changed, dimensions, false);
+    }
+
+    static BlockPicker removal(Library lib, BrowseQuery selected, List<BrowseEntry> rows) {
+        var picker = new BlockPicker(lib, selected, rows, null, null, true);
+        picker.planet = 2;
+        picker.refresh(rows);
+        return picker;
+    }
+
+    private BlockPicker(Library lib, BrowseQuery query, List<BrowseEntry> rows, Runnable changed,
+                        Cons<Table> dimensions, boolean removal) {
         this.lib = lib;
+        this.removal = removal;
         this.query = query;
         this.rows = rows;
-        this.changed = changed;
+        this.changed = removal ? () -> rebuildPalette(false) : changed;
         for (var block : lib.blocks(null, 2)) listed.add(block.name);
 
         bottom();
         palette = new BlockPalette(lib, () -> planet, this::selectPlanet);
         palette.footer.image().color(Pal.gray).height(BlockPalette.divider).growX().colspan(2).row();
-        palette.footer.label(() -> query.blocks.isEmpty() ? lib.t("No conditions", "未设条件")
+        palette.footer.label(() -> removal ? lib.t("Selected  ", "已选  ") + query.blocks.size() : query.blocks.isEmpty() ? lib.t("No conditions", "未设条件")
             : query.blocks.size() + lib.t(" conditions", " 个条件")).color(Pal.accent).left().padLeft(6).growX();
         palette.footer.button(Icon.eraser, Styles.emptyi, () -> {
             query.blocks.clear();
-            changed.run();
+            this.changed.run();
         }).size(48).name("clear-blocks").tooltip(lib.t("Clear blocks", "清空方块"))
             .disabled(b -> query.blocks.isEmpty());
 
@@ -103,11 +117,14 @@ final class BlockPicker extends Table {
     static class Results extends WidgetGroup {
         private ScrollPane grid;
         private BlockPicker picker;
+        private Table menu;
 
-        void show(ScrollPane grid, BlockPicker picker) {
+        void show(ScrollPane grid, BlockPicker picker, Table menu) {
             clearChildren();
             this.grid = grid;
             this.picker = picker;
+            this.menu = menu;
+            if (menu != null) addChild(menu);
             addChild(grid);
             if (picker != null) {
                 picker.name = "block-sidebar";
@@ -118,15 +135,24 @@ final class BlockPicker extends Table {
 
         @Override public void layout() {
             float reserve = 0;
-            if (picker != null) {
+            if (picker != null || menu != null) {
                 float width = Scl.scl(BlockPalette.panelWidth);
-                float scale = Math.min(1f, Math.min((getWidth() - Scl.scl(240)) / width,
-                    getHeight() / Scl.scl(BlockPalette.panelHeight + 90)));
+                float menuHeight = menu == null ? 0 : menu.getPrefHeight();
+                float minimum = menuHeight + (picker == null ? 0 : Scl.scl(BlockPalette.panelHeight + 90));
+                float scale = Math.min(1f, Math.min((getWidth() - Scl.scl(240)) / width, getHeight() / minimum));
                 scale = Math.max(0.1f, scale);
-                picker.setBounds(getWidth() - width, 0, width, getHeight() / scale);
-                picker.setOrigin(Align.bottomRight);
-                picker.setTransform(scale != 1f);
-                picker.setScale(scale);
+                if (menu != null) {
+                    menu.setBounds(getWidth() - width, getHeight() - menuHeight, width, menuHeight);
+                    menu.setOrigin(Align.topRight);
+                    menu.setTransform(scale != 1f);
+                    menu.setScale(scale);
+                }
+                if (picker != null) {
+                    picker.setBounds(getWidth() - width, 0, width, getHeight() / scale - menuHeight);
+                    picker.setOrigin(Align.bottomRight);
+                    picker.setTransform(scale != 1f);
+                    picker.setScale(scale);
+                }
                 reserve = width * scale + Scl.scl(4);
             }
             grid.setBounds(0, 0, getWidth() - reserve, getHeight());
@@ -225,6 +251,10 @@ final class BlockPicker extends Table {
         var button = new Choice(key, maximum, query.blocks.get(key));
         parent.add(button).name(prefix + key).size(BlockPalette.cellSize).tooltip(tip -> {
             tip.background(Styles.black9).margin(8);
+            if (removal) {
+                tip.add(name(key) + "  × " + counts.including(key));
+                return;
+            }
             tip.label(() -> name(key) + "\n" + key + "\n"
                 + lib.t("Library max ", "库中最多 ") + maximum + "\n"
                 + lib.t("Include  ", "包含  ") + counts.including(key)
@@ -257,6 +287,15 @@ final class BlockPicker extends Table {
                     badge.add(range.label()).style(Styles.outlineLabel).fontScale(0.8f);
                 }
             })).size(Vars.iconMed);
+
+            if (removal) {
+                setDisabled(maximum == 0);
+                clicked(() -> {
+                    query.block(key, range == null ? Range.present : Range.any);
+                    changed.run();
+                });
+                return;
+            }
 
             Runnable rangeEditor = () -> new RangeDialog(lib, key, maximum, query, BlockPicker.this.rows, changed).showAt(this);
             var gesture = new ElementGestureListener() {

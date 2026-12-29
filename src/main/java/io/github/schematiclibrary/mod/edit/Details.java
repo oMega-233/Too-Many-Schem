@@ -246,7 +246,8 @@ public final class Details extends BaseDialog {
     }
 
     void export() {
-        var saved = source == null ? preview : lib.nativeFor(source);
+        // A batch preview shares the path of the original but may contain different bytes.
+        var saved = source == null || ownedPreview ? preview : lib.nativeFor(source);
         if (!draft.dirty() && saved != null && saved.file != null) {
             Vars.ui.schematics.showExport(saved);
             return;

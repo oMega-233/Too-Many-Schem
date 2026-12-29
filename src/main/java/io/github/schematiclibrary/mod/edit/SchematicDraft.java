@@ -237,7 +237,12 @@ final class SchematicDraft {
     static State plan(State source, Transform orientation) throws IOException {
         Bounds box = Bounds.of(source.pieces);
         var pivot = orientation.applyHalf(-2*(box.left + box.width()/2), -2*(box.bottom + box.height()/2));
-        var tr = orientation.translatedBy(pivot.x(), pivot.y());
+        return orient(source, orientation, pivot.x(), pivot.y());
+    }
+
+    /** A whole layout moves together, including relative endpoints outside its occupied bounds. */
+    static State orient(State source, Transform orientation, int dx2, int dy2) throws IOException {
+        var tr = orientation.translatedBy(dx2, dy2);
         var result = new ArrayList<Piece>();
         for (Piece piece : source.pieces) {
             var out = relocate(piece, orientation, tr);
@@ -257,13 +262,21 @@ final class SchematicDraft {
     }
 
     MschSchematic document() throws IOException {
-        var tiles = current.pieces.stream().map(p -> p.toTile(bounds.left, bounds.bottom)).toList();
-        return MschSchematic.create(bounds.width(), bounds.height(), current.tags, tiles);
+        return document(bounds);
+    }
+
+    private MschSchematic document(Bounds frame) throws IOException {
+        var tiles = current.pieces.stream().map(p -> p.toTile(frame.left, frame.bottom)).toList();
+        return MschSchematic.create(frame.width(), frame.height(), current.tags, tiles);
     }
 
     byte[] encode(boolean copy) throws IOException {
+        return encode(copy, bounds);
+    }
+
+    byte[] encode(boolean copy, Bounds frame) throws IOException {
         if (current.pieces.isEmpty()) throw new IOException("Empty schematic / 蓝图为空");
-        var doc = document();
+        var doc = document(frame);
         if (doc.tiles.stream().map(t -> t.block).distinct().count() > 128) throw new IOException("Too many block types / 方块种类超限");
         if (copy && doc.tags.containsKey("steamid")) {
             var tags = new LinkedHashMap<>(doc.tags);

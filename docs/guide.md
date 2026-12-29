@@ -4,7 +4,7 @@
 
 Open **Database → Schematics** from the main menu or use Schematics in a match. Building, selection and configuration use the usual game controls. Click an image to enlarge it.
 
-[Search](#search) · [Block filters](#block-filters) · [Batch tags](#batch-tags) · [Edit](#edit-in-details) · [Processors](#processors-and-logic-displays) · [Clipboard](#clipboard-preview) · [Duplicates](#find-duplicates) · [Merge](#merge-libraries) · [Recovery](#operation-history)
+[Search](#search) · [Block filters](#block-filters) · [Batch actions](#batch-actions) · [Edit](#edit-in-details) · [Processors](#processors-and-logic-displays) · [Clipboard](#clipboard-preview) · [Duplicates](#find-duplicates) · [Merge](#merge-libraries) · [Recovery](#operation-history)
 
 ## Search
 
@@ -22,17 +22,29 @@ Try checking **Mlog** and searching for `drawflush` to find schematics that use 
 
 ![Type values or drag the sliders. The count updates to 4 of 14. Clear removes this filter.](quick/en/range.png)
 
-## Batch tags
+## Batch actions
 
-**1. Filter first, then click the double tag.** Here, 4/14 means the batch covers all four matches, including any offscreen.
+**1. Filter, then click Batch.** All matches start selected, including those offscreen.
 
-![Left-click a tag to include it or right-click to exclude it. Check the count next to search and click the double tag beside the pencil.](quick/en/batch.png)
+![Left-click a tag to include it or right-click to exclude it. Open Batch at the top right.](quick/en/batch.png)
 
-**2. Edit the whole batch.** The dialog lists every tag used by any match. Click **+** to add a tag wherever missing, or **×** to remove it from the batch.
+**2. Click or drag across cards.** Start on a checked card to deselect, or an unchecked one to select. Press Esc or click Batch again to exit.
 
-![The title shows the batch size. Changes apply immediately. The undo arrow reverses one batch action.](quick/en/tags.png)
+![Dragging across the first three leaves 12 selected. Toggle all at the top of the menu or choose an action below.](quick/en/sweep.png)
 
-With history enabled, each batch change takes one step to undo. **Tag-only edits to a single schematic save immediately and cannot be undone.**
+**3. Configure the action.** In Edit tags, click **×** to remove a tag from the selection or **+** to add it wherever missing.
+
+![Change the tags, then click Preview.](quick/en/tags.png)
+
+Rotation uses the first core, vault or container. Choosing a long side allows mirroring when needed. Erase lets you pick multiple block types and skips layouts that would become empty.
+
+![Choose a storage corner and long side on the left. Pick block types to erase on the right.](quick/en/batch-tools.png)
+
+**4. Review affected schematics.** Rename files shows old and new paths together and numbers conflicting names. Other actions let you switch between Before and After. Filtering the preview only changes what you see.
+
+![Check the count and compare versions. Accept opens a final confirmation with the action and count.](quick/en/batch-preview.png)
+
+Click **Accept**, then confirm to write. Press **Ctrl+Z** in the browser to undo the whole batch. Tag-only edits in single-schematic details still save immediately and cannot be undone.
 
 ## Edit in details
 
