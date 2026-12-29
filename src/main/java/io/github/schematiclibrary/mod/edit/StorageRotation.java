@@ -8,6 +8,16 @@ import io.github.schematiclibrary.schematic.BlockCatalog;
 public final class StorageRotation {
     private StorageRotation() {}
 
+    /** The browser already knows the distinct block types, so it need not revisit every tile. */
+    public static boolean hasStorage(Iterable<String> names, BlockCatalog catalog) {
+        for (String name : names) if (isStorage(catalog.find(name).orElse(null))) return true;
+        return false;
+    }
+
+    private static boolean isStorage(BlockCatalog.Block block) {
+        return block != null && block.category() == BlockCatalog.Category.STORAGE;
+    }
+
     /** Turns that bring the first storage closest to the bottom left, or -1 without storage. */
     public static int toBottomLeft(MschSchematic schematic, Transform view, BlockCatalog catalog) {
         Transform.Point storage = null;
@@ -21,7 +31,7 @@ public final class StorageRotation {
             bottom = Math.min(bottom, center.y() - size);
             right = Math.max(right, center.x() + size);
             top = Math.max(top, center.y() + size);
-            if (storage == null && block != null && block.category() == BlockCatalog.Category.STORAGE) storage = center;
+            if (storage == null && isStorage(block)) storage = center;
         }
         if (storage == null) return -1;
         // Break equal distances by the fewest counterclockwise turns: BL, TL, TR, BR.

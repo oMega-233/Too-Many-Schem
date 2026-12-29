@@ -65,6 +65,7 @@ public final class Library implements AutoCloseable {
     public boolean history() { return features.enabled(HISTORY); }
     public Path root() { return root; }
     public BlockCatalog catalog() { return catalog; }
+    public OrderedWork work() { return work; }
 
     /** Comparison views identify the schematic by its embedded name and show its source separately. */
     public String schematicTitle(SchematicInput input) {

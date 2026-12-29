@@ -1,6 +1,7 @@
 package io.github.schematiclibrary.mod.browse;
 
 import io.github.mindustrysim.MschSchematic;
+import io.github.schematiclibrary.compare.OrderedWork;
 import io.github.schematiclibrary.files.LibraryFilesStore;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import io.github.schematiclibrary.schematic.SchematicInput;
@@ -11,8 +12,10 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -57,12 +60,14 @@ class BatchPlanTest {
         var edit = tags.snapshot();
         tags.set("other", true);
         assertEquals(List.of("a", "other"), tags.labels(b.input));
-        var plan = BatchPlan.edit(List.of(a.input, b.input), 0, edit);
+        var plan = BatchPlan.edit(List.of(a.input, b.input), 0, edit, OrderedWork.SERIAL, () -> false, n -> {});
         assertEquals(List.of(a.input), plan.before());
         assertEquals(1, plan.after().size());
         assertArrayEquals(a.input.rawBytes(), Files.readAllBytes(root.resolve("one.msch")));
         var data = root.resolve("history");
-        plan.commit(new LibraryFilesStore(data, root));
+        var steps = new ArrayList<String>();
+        plan.commit(new LibraryFilesStore(data, root), n -> steps.add("verify " + n), n -> steps.add("write " + n));
+        assertEquals(List.of("verify 1", "write 1"), steps);
         assertArrayEquals(plan.after().getFirst().rawBytes(), Files.readAllBytes(root.resolve("one.msch")));
         assertArrayEquals(c.input.rawBytes(), Files.readAllBytes(root.resolve("three.msch")));
         new LibraryFilesStore(data, root).undo();
@@ -79,9 +84,26 @@ class BatchPlanTest {
             if (file == b) return b.rawBytes();
             if (file == c) return new byte[]{1};
             return SchematicPayload.withLabels(d, "[a]");
-        });
+        }, OrderedWork.SERIAL, () -> false, n -> {});
         assertEquals(3, plan.skipped());
         assertEquals(List.of(d), plan.before());
         assertEquals(d.source(), plan.after().getFirst().source());
+    }
+
+    @Test void parallelPreviewCountsEveryInputAndNeverOffersAPartialPlan() throws Exception {
+        var files = new ArrayList<SchematicInput>();
+        for (int i = 0; i < 64; i++) files.add(entry("test-" + i, "[]").input);
+        BatchPlan.Edit edit = file -> SchematicPayload.withLabels(file, "[changed]");
+        var steps = new ArrayList<Integer>();
+        try (var workers = new OrderedWork(3)) {
+            var plan = BatchPlan.edit(files, 0, edit, workers, () -> false, steps::add);
+            assertEquals(files, plan.before());
+            assertEquals(java.util.stream.IntStream.rangeClosed(1, 64).boxed().toList(), steps);
+            for (int i = 0; i < files.size(); i++) assertArrayEquals(edit.apply(files.get(i)), plan.after().get(i).rawBytes());
+        }
+        steps.clear();
+        assertThrows(CancellationException.class, () -> BatchPlan.edit(files, 0, edit, OrderedWork.SERIAL,
+            () -> steps.size() == 2, steps::add));
+        assertEquals(List.of(1, 2), steps);
     }
 }

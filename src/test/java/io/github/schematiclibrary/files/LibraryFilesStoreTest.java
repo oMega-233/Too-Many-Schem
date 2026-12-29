@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import io.github.mindustrysim.MschSchematic;
 import io.github.schematiclibrary.compare.MatchIndex;
+import io.github.schematiclibrary.compare.OrderedWork;
 import io.github.schematiclibrary.compare.ProjectionBuilder;
 import io.github.schematiclibrary.compare.Rules;
 import io.github.schematiclibrary.compare.SearchOptions;
@@ -211,7 +212,9 @@ final class LibraryFilesStoreTest {
         try {
             two.toFile().setWritable(false, false);
             org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(two));
-            assertEquals(Set.of(one), store().writableEditTargets(List.of(one, two)));
+            var counts = new java.util.ArrayList<Integer>();
+            assertEquals(Set.of(one), store().writableEditTargets(List.of(one, two), OrderedWork.SERIAL, () -> false, counts::add));
+            assertEquals(List.of(1, 2), counts);
         } finally {
             two.toFile().setWritable(true, true);
         }

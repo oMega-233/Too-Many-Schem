@@ -1,6 +1,7 @@
 package io.github.schematiclibrary.files;
 
 import arc.util.Strings;
+import io.github.schematiclibrary.compare.OrderedWork;
 import io.github.schematiclibrary.merge.MergePlan;
 import io.github.schematiclibrary.schematic.LibraryFiles;
 import io.github.schematiclibrary.schematic.SchematicInput;
@@ -13,6 +14,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 
 /**
  * Serialized disk commands for one game profile. The caller runs these off the UI thread and
@@ -80,13 +84,17 @@ public final class LibraryFilesStore {
         return published(imports.saveCopy(input, root, name), List.of());
     }
 
-    /** Check the captured local selection on the disk worker. Each edit still verifies its source. */
-    public Set<Path> writableEditTargets(Collection<Path> candidates) {
-        Set<Path> writable = new HashSet<>();
-        for (Path file : candidates) {
-            if (writable(file)) writable.add(file);
-        }
-        return writable;
+    /** One directory check per selection. Each edit still verifies its source at commit. */
+    public Set<Path> writableEditTargets(List<Path> candidates, OrderedWork work,
+                                         BooleanSupplier cancelled, IntConsumer progress) {
+        var folders = new ConcurrentHashMap<Path, Boolean>();
+        var allowed = work.map(candidates.size(), cancelled, progress, i -> {
+            Path file = candidates.get(i);
+            return folders.computeIfAbsent(file.getParent(), Files::isWritable) && Files.isWritable(file);
+        });
+        var result = new HashSet<Path>();
+        for (int i = 0; i < allowed.size(); i++) if (allowed.get(i)) result.add(candidates.get(i));
+        return result;
     }
 
     private static boolean writable(Path file) {
@@ -102,9 +110,14 @@ public final class LibraryFilesStore {
         return editAll(Map.of(original, replacement));
     }
 
-    public synchronized Change editAll(Map<SchematicInput, byte[]> replacements) throws IOException {
+    public Change editAll(Map<SchematicInput, byte[]> replacements) throws IOException {
+        return editAll(replacements, n -> {}, n -> {});
+    }
+
+    public synchronized Change editAll(Map<SchematicInput, byte[]> replacements, IntConsumer checked,
+                                       IntConsumer written) throws IOException {
         try {
-            var applied = edits.editAll(replacements);
+            var applied = edits.editAll(replacements, checked, written);
             if (applied.isEmpty()) return new Change(List.of(), null);
             return logged(applied.stream().map(EditHistory.Entry::file).toList(), "logEdit", applied.getFirst().name());
         } catch (IOException failure) {

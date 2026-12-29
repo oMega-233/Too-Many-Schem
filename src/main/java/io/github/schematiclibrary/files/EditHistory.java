@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.IntConsumer;
 
 /** One journal entry and one byte-exact backup per in-place edit. Owned by LibraryFilesStore. */
 final class EditHistory {
@@ -50,22 +51,25 @@ final class EditHistory {
     }
 
     Entry edit(SchematicInput original, byte[] replacement) throws IOException {
-        return editAll(Map.of(original, replacement)).stream().findFirst().orElse(null);
+        return editAll(Map.of(original, replacement), n -> {}, n -> {}).stream().findFirst().orElse(null);
     }
 
     /** Validate the whole selection before writing. Each published file keeps its own recovery journal. */
-    List<Entry> editAll(Map<SchematicInput, byte[]> replacements) throws IOException {
+    List<Entry> editAll(Map<SchematicInput, byte[]> replacements, IntConsumer checked, IntConsumer written) throws IOException {
         String batch = replacements.size() > 1 ? UUID.randomUUID().toString() : null;
         var pending = new LinkedHashMap<SchematicInput, Entry>();
+        int count = 0;
         for (var change : replacements.entrySet()) {
             var entry = prepare(change.getKey(), change.getValue(), batch);
             if (entry != null) pending.put(change.getKey(), entry);
+            checked.accept(++count);
         }
         var applied = new ArrayList<Entry>();
         for (var change : pending.entrySet()) {
             Entry entry = change.getValue();
             AtomicFiles.write(directory, entry.id() + ".bak", ".edit-", change.getKey().sourceBytes(), false);
             applied.add(publish(entry, replacements.get(change.getKey())));
+            written.accept(applied.size());
         }
         return applied;
     }

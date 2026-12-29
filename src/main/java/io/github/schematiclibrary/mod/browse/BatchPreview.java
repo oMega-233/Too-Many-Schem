@@ -12,12 +12,15 @@ import mindustry.ui.dialogs.BaseDialog;
 
 import java.util.Map;
 
+import static io.github.schematiclibrary.mod.browse.BatchProgress.Phase.*;
+
 /** Filtering the preview never changes the commit scope. */
 final class BatchPreview extends BaseDialog {
     private final Library lib;
     private final BatchDialog.Action action;
     private final BatchPlan plan;
     private final Browser browser;
+    private final BatchProgress progress = new BatchProgress();
     private boolean after, writing;
 
     BatchPreview(Library lib, BatchDialog.Action action, BatchPlan plan, int total, Runnable done) {
@@ -42,12 +45,11 @@ final class BatchPreview extends BaseDialog {
         buttons.defaults().size(190, 54);
         buttons.button("@back", Icon.left, this::hide).name("batch-back").disabled(b -> writing);
         closeOnBack();
-        var accept = buttons.button("", Icon.ok, () -> {
+        progress.button(lib, buttons, "batch-accept", lib.t("Accept", "接受"), Icon.ok, () -> writing, () -> {
             String prompt = lib.t("Apply “" + action.title(lib) + "” to " + count + " schematics?",
                 "是否在 " + count + " 张蓝图上执行「" + action.title(lib) + "」？");
             Vars.ui.showConfirm(prompt, () -> commit(done));
-        }).name("batch-accept").disabled(b -> writing).get();
-        accept.getLabel().setText(() -> writing ? lib.t("Writing…", "正在写入…") : lib.t("Accept", "接受"));
+        });
     }
 
     private void display(boolean next) {
@@ -79,7 +81,14 @@ final class BatchPreview extends BaseDialog {
 
     private void commit(Runnable done) {
         writing = true;
-        lib.write(plan::commit, () -> {
+        int total = plan.before().size();
+        if (plan.renames().isEmpty()) progress.show(VERIFY, 0, total);
+        else progress.show(WRITE, 0, 0);
+        lib.write(store -> {
+            var change = plan.commit(store, n -> progress.show(VERIFY, n, total), n -> progress.show(WRITE, n, total));
+            progress.show(REFRESH, total, total);
+            return change;
+        }, () -> {
             writing = false;
             hide();
             done.run();

@@ -10,6 +10,7 @@ import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.edit.BatchLayouts;
 import io.github.schematiclibrary.mod.edit.BatchLayouts.Corner;
 import io.github.schematiclibrary.mod.edit.BatchLayouts.LongSide;
+import io.github.schematiclibrary.mod.edit.StorageRotation;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import mindustry.Vars;
 import mindustry.gen.Icon;
@@ -18,6 +19,8 @@ import mindustry.ui.dialogs.BaseDialog;
 
 import java.util.List;
 import java.util.Set;
+
+import static io.github.schematiclibrary.mod.browse.BatchProgress.Phase.*;
 
 /** Configuration owns a fixed selection. Returning from preview keeps the draft intact. */
 final class BatchDialog extends BaseDialog {
@@ -43,12 +46,15 @@ final class BatchDialog extends BaseDialog {
     private final Action action;
     private final Runnable done;
     private final BrowseQuery blocks = new BrowseQuery();
+    private final BatchProgress progress = new BatchProgress();
     private final int total;
+    private int skipped;
     private List<SchematicInput> files = List.of();
     private BatchTags tags;
     private Corner corner = Corner.BOTTOM_LEFT;
     private LongSide side = LongSide.KEEP;
     private boolean busy;
+    private volatile boolean closed;
 
     BatchDialog(Library lib, Action action, List<BrowseEntry> selected, List<BrowseEntry> rows, Runnable done) {
         super(action.title(lib) + "  × " + selected.size());
@@ -59,23 +65,33 @@ final class BatchDialog extends BaseDialog {
         setFillParent(false);
         addCloseButton();
         cont.touchable(() -> busy ? Touchable.disabled : Touchable.childrenOnly);
-        var preview = buttons.button("", Icon.zoom, this::prepare).name("batch-preview")
-            .disabled(b -> busy || files.isEmpty() || action == Action.ERASE && blocks.blocks.isEmpty()).get();
-        preview.getLabel().setText(() -> busy ? lib.t("Preparing…", "正在准备…") : lib.t("Preview", "预览"));
+        hidden(() -> closed = true);
+        progress.button(lib, buttons, "batch-preview", lib.t("Preview", "预览"), Icon.zoom,
+            () -> files.isEmpty() || action == Action.ERASE && blocks.blocks.isEmpty(), this::prepare);
 
-        var candidates = selected.stream().filter(row -> row.input != null && row.input.structurallyReadable()
+        var local = selected.stream().filter(row -> row.input != null && row.input.structurallyReadable()
             && (action == Action.RENAME || lib.writable(row.input)) && (action != Action.TAGS || row.validLabels)).toList();
+        skipped = total - local.size();
+        // Rotation settings do not depend on the permission scan. Non-storage rows are no-ops.
+        var candidates = action == Action.ROTATE ? local.stream()
+            .filter(row -> StorageRotation.hasStorage(row.counts.keySet(), lib.catalog())).toList() : local;
+        if (action == Action.ROTATE && !candidates.isEmpty()) configure(candidates, rows);
         var paths = candidates.stream().map(row -> row.input.source().orElseThrow()).toList();
-        cont.add("@loading").pad(12);
-        lib.read(store -> store.writableEditTargets(paths), writable -> {
-            if (!isShown()) return;
+        progress.show(CHECK, 0, paths.size());
+        lib.read(store -> store.writableEditTargets(paths, lib.work(), () -> closed,
+            n -> progress.show(CHECK, n, paths.size())), writable -> {
+            if (closed) return;
+            progress.clear();
             var targets = candidates.stream().filter(row -> writable.contains(row.input.source().orElseThrow())).toList();
             files = targets.stream().map(row -> row.input).toList();
-            cont.clearChildren();
-            if (total > files.size()) {
-                cont.add("[lightgray]" + lib.t("Read-only or unreadable", "只读或无法读取") + "  × " + (total - files.size())).pad(8).row();
+            skipped += candidates.size() - files.size();
+            if (action == Action.ROTATE && candidates.isEmpty() && !local.isEmpty()) {
+                cont.add(lib.t("No storage blocks in selection", "选中的蓝图中没有储存方块")).pad(8).row();
             }
-            if (!targets.isEmpty()) configure(targets, rows);
+            if (skipped > 0) {
+                cont.add("[lightgray]" + lib.t("Read-only or unreadable", "只读或无法读取") + "  × " + skipped).pad(8).row();
+            }
+            if (action != Action.ROTATE && !targets.isEmpty()) configure(targets, rows);
             pack();
         }, this::failed);
     }
@@ -127,12 +143,13 @@ final class BatchDialog extends BaseDialog {
 
     private void prepare() {
         busy = true;
-        int skipped = total - files.size();
+        progress.show(PREVIEW, 0, action == Action.RENAME ? 0 : files.size());
         if (action == Action.RENAME) {
             lib.read(store -> BatchPlan.rename(store.planRenames(files), skipped), this::preview, this::failed);
         } else {
             var edit = snapshot();
-            lib.async(() -> BatchPlan.edit(files, skipped, edit), this::preview, this::failed);
+            lib.async(() -> BatchPlan.edit(files, skipped, edit, lib.work(), () -> closed,
+                n -> progress.show(PREVIEW, n, files.size())), this::preview, this::failed);
         }
     }
 
@@ -150,12 +167,14 @@ final class BatchDialog extends BaseDialog {
 
     private void failed(Throwable error) {
         busy = false;
-        if (isShown()) lib.error(error);
+        progress.clear();
+        if (!closed) lib.error(error);
     }
 
     private void preview(BatchPlan plan) {
         busy = false;
-        if (!isShown()) return;
+        progress.clear();
+        if (closed) return;
         if (plan.before().isEmpty()) {
             Vars.ui.showInfoFade(lib.t("No schematics to change", "没有需要更改的蓝图")
                 + (plan.skipped() == 0 ? "" : lib.t(" · Skipped ", " · 已跳过 ") + plan.skipped()));
