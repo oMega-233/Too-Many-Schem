@@ -1,5 +1,7 @@
 # Schematic Library
 
+**[中文图文教程](docs/guide.zh-CN.md) · [Illustrated player guide](docs/guide.md)**
+
 Browse, edit and organize Mindustry schematics without leaving the game.
 Open a schematic, change a sorter or a processor, and save a copy without finding space on a map.
 
@@ -10,7 +12,7 @@ Open a schematic, change a sorter or a processor, and save a copy without findin
 ## Install
 
 Download **schematic-library.jar** from the **Releases** section of this repository.
-In Mindustry, open **Mods → Import Mod**, select the JAR and restart the game.
+In Mindustry, open **Mods → Import Mod → Import File**, select the JAR and restart the game.
 The mod runs on the desktop client only. Servers and other players do not need to install it.
 Android and iOS are unsupported.
 
@@ -69,6 +71,10 @@ Issues and pull requests are welcome in English or Chinese. Please include a sma
 reproduction and avoid sharing private schematics, local paths or unedited logs.
 For code changes, include a regression test where practical. For UI changes, show the
 result in game and mention the UI scale.
+
+To read both guides offline, install [Python-Markdown](https://python-markdown.github.io/) 3.x and run
+`python3 scripts/build-guide.py` with Python 3.10 or later. Open `build/schematic-library-guide.html`
+in a browser. All screenshots are embedded.
 
 ## License
 
