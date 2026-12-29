@@ -1,6 +1,6 @@
 # Schematic Library
 
-**[中文图文教程](docs/guide.zh-CN.md) · [Illustrated player guide](docs/guide.md)**
+**[中文操作速查](docs/guide.zh-CN.md) · [Illustrated quick reference](docs/guide.md)**
 
 Browse, edit and organize Mindustry schematics without leaving the game.
 Open a schematic, change a sorter or a processor, and save a copy without finding space on a map.

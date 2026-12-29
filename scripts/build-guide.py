@@ -2,6 +2,7 @@
 import base64
 import html
 import re
+import struct
 from pathlib import Path
 
 import markdown
@@ -14,9 +15,11 @@ OUT = ROOT / "build" / "schematic-library-guide.html"
 def screenshot(match):
     path = DOCS / match["path"]
     alt = html.escape(match["alt"], quote=True)
-    data = base64.b64encode(path.read_bytes()).decode("ascii")
-    return (f'<figure><button aria-label="{alt}"><img alt="{alt}" width="1280" height="800" '
-            f'src="data:image/png;base64,{data}"></button><figcaption>{alt}</figcaption></figure>')
+    png = path.read_bytes()
+    width, height = struct.unpack(">II", png[16:24])
+    data = base64.b64encode(png).decode("ascii")
+    return (f'<figure><button aria-label="{alt}"><img alt="{alt}" width="{width}" height="{height}" '
+            f'src="data:image/png;base64,{data}"></button></figure>')
 
 
 def edition(lang, filename):
@@ -32,9 +35,9 @@ def edition(lang, filename):
             raise ValueError(f"Broken section link in {filename}: {anchor}")
         target = f"{lang}-{i}"
         nav.append(f'<a href="#{target}"><span>{i:02}</span>{label}</a>')
-        body = markdown.markdown(content, extensions=["tables"])
+        body = markdown.markdown(content)
         body = re.sub(r'<p><img alt="(?P<alt>[^"]*)" src="(?P<path>[^"]+)" /></p>', screenshot, body)
-        if 'src="screenshots/' in body:
+        if re.search(r'<img [^>]*src="(?!data:)', body):
             raise ValueError("Unembedded image")
         sections.append(f'<section id="{target}"><h2>{heading}</h2>{body}</section>')
     hidden = ' hidden' if lang == "en" else ''
@@ -46,7 +49,7 @@ def edition(lang, filename):
 PAGE = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>蓝图库 MOD 使用说明 · Schematic Library</title>
+<title>蓝图库操作速查 · Schematic Library quick reference</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#14161b;color:#e7e8eb;font:17px/1.75 system-ui,sans-serif}
 header{position:sticky;top:0;background:#191c22;border-bottom:2px solid #ffd37f;z-index:1}
@@ -58,19 +61,13 @@ article:not([hidden]){display:grid;grid-template-columns:160px minmax(0,1fr);gap
 nav{position:sticky;top:92px;align-self:start;max-height:80vh;overflow:auto}
 a{color:#bbc4d2;text-decoration:none;display:block;padding:6px 0}span{font:14px monospace;margin-right:12px}
 h1,h2{line-height:1.3;margin:.3em 0 .65em;color:white}h1{font-size:clamp(28px,4vw,42px)}
-section{scroll-margin-top:84px;border-top:1px solid #444956;padding-top:20px;margin-top:40px}
-figure{margin:24px 0}figure button,img{display:block;width:100%;height:auto;cursor:zoom-in}
-figcaption{color:#b1baca;font-size:14px;margin-top:6px;text-align:center}
-li{margin:.5em 0}ol,ul{padding-left:1.5em}li::marker{color:#ffd37f}
-code{background:#292e37;padding:2px 5px;overflow-wrap:anywhere}
-blockquote{margin:20px 0;padding:1px 18px;border-left:3px solid #ffd37f;background:#292823}
-table{border-collapse:collapse;width:100%}th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #414653}
-th{background:#282d35}td:first-child{width:30%}
+section{scroll-margin-top:84px;border-top:1px solid #444956;padding-top:16px;margin-top:28px}
+figure{margin:16px 0}figure button,img{display:block;width:100%;height:auto;cursor:zoom-in}
 dialog{padding:0;max-width:98vw;max-height:97vh;border:0;background:#111}
-dialog::backdrop{background:#000d}dialog img{width:min(98vw,154vh);cursor:zoom-out}
+dialog::backdrop{background:#000d}dialog img{width:clamp(980px,98vw,154vh);cursor:zoom-out}
 @media(max-width:800px){body{font-size:16px}article:not([hidden]){display:block;margin-top:18px}
 nav{position:static;display:flex;flex-wrap:wrap;gap:0 16px;font-size:14px;margin-bottom:20px}
-nav span{display:none}.bar{gap:10px}td,th{padding:7px}b{font-size:13px}}
+nav span{display:none}.bar{gap:10px}b{font-size:13px}}
 </style></head><body>
 <header><div class="bar"><b>Schematic Library</b>
 <button lang="zh-CN" aria-pressed="true">简体中文</button>
