@@ -8,6 +8,7 @@ import io.github.schematiclibrary.compare.Rules;
 import io.github.schematiclibrary.compare.SearchOptions;
 import io.github.schematiclibrary.compare.Transform;
 import io.github.schematiclibrary.merge.MergePlan;
+import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import io.github.schematiclibrary.schematic.LibraryFiles;
 import io.github.schematiclibrary.schematic.SchematicInput;
@@ -66,10 +67,6 @@ public final class ReviewSession {
         }
 
         String identity() { return file.source().map(Path::toString).orElse(file.id()); }
-
-        String filename(String clipboard) {
-            return file.source().map(path -> Management.literal(path.getFileName())).orElse(clipboard);
-        }
     }
 
     // Group keys identify a comparison row, never a file to archive. Merge rows are individual file pairs.
@@ -101,6 +98,15 @@ public final class ReviewSession {
 
     record Report(Source target, Source incoming, List<Row> rows, List<Issue> issues,
                   MergePlan plan, boolean complete) {
+        // The selected roots never overlap. In clipboard and local comparisons both sides use the target.
+        boolean isIncoming(SchematicInput file) {
+            return incoming != null && file.source().orElseThrow().startsWith(incoming.root);
+        }
+
+        String relativePath(SchematicInput file) {
+            return Library.relativePath(isIncoming(file) ? incoming.root : target.root, file);
+        }
+
         /** Search and review skips cannot change the scope of a confirmed bulk operation. */
         List<SchematicInput> archiveExceptRight(Row active, int right) {
             if (!complete || plan != null) throw new IllegalStateException("Incomplete or non-local comparison");

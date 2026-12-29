@@ -5,6 +5,7 @@ import io.github.schematiclibrary.merge.MergePlan.Decision;
 import io.github.schematiclibrary.compare.OrderedWork;
 import io.github.schematiclibrary.compare.ProjectionBuilder;
 import io.github.schematiclibrary.compare.Rules;
+import io.github.schematiclibrary.mod.manage.MergeReview.Tab;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Job;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Source;
 import io.github.schematiclibrary.schematic.BlockCatalog;
@@ -161,6 +162,28 @@ class ReviewSessionTest {
             .map(ReviewSession.Side::file).toList());
     }
 
+    @Test void relativePathsUseTheSelectedRootsForMergeLocalAndClipboardResults() throws Exception {
+        var original = Files.createDirectory(root.resolve("original"));
+        var incoming = Files.createDirectory(root.resolve("other"));
+        Files.createDirectories(original.resolve("[red]"));
+        Files.createDirectories(incoming.resolve("供电"));
+        var a = wall("original/[red]/驱动（组）", 1);
+        var b = wall("other/供电/驱动（组）", 2);
+
+        var merge = session.run(new Job(), new Source(original), new Source(incoming), null, Rules.defaults(), 0);
+        var pair = merge.plan().pending().getFirst();
+        assertEquals(Path.of("[[red]", "驱动（组）.msch").toString(), merge.relativePath(pair.original()));
+        assertEquals(Path.of("供电", "驱动（组）.msch").toString(), merge.relativePath(pair.incoming()));
+
+        var combined = new Source(root, List.of(a, b));
+        var local = session.run(new Job(), combined, null, null, Rules.defaults(), 0);
+        assertEquals(Path.of("original", "[[red]", "驱动（组）.msch").toString(), local.relativePath(a));
+        var pasted = SchematicInput.read(a.rawBytes(), null);
+        var clipboard = session.run(new Job(), combined, null, pasted, Rules.defaults(), 0);
+        assertEquals("", clipboard.relativePath(pasted));
+        assertEquals(Path.of("other", "供电", "驱动（组）.msch").toString(), clipboard.relativePath(b));
+    }
+
     @Test void filenamesNeverAffectComparisonOrMergeEvenWithMetadataEnabled() throws Exception {
         var old = Files.createDirectory(root.resolve("old"));
         var incoming = Files.createDirectory(root.resolve("incoming"));
@@ -181,6 +204,42 @@ class ReviewSessionTest {
         var merge = session.run(new Job(), new Source(old), new Source(incoming), null, strict, 0);
         assertEquals(1, merge.plan().identical().size());
         assertTrue(merge.plan().additions().isEmpty());
+    }
+
+    @Test void previewGroupsDescribeTheWholePlanAcrossChangesAndUndo() throws Exception {
+        var old = Files.createDirectory(root.resolve("old"));
+        var incoming = Files.createDirectory(root.resolve("incoming"));
+        var first = wall("old/first", 1);
+        var second = wall("old/second", 2);
+        var same = SchematicInput.read(Files.copy(first.source().orElseThrow(), incoming.resolve("same.msch")));
+        var invalid = SchematicInput.read(Files.writeString(incoming.resolve("broken.msch"), "broken"));
+        var add = wall("incoming/add", 3);
+        var other = wall("incoming/other", 4);
+        var plan = session.run(new Job(), new Source(old, List.of(first, second)),
+            new Source(incoming, List.of(add, other, same, invalid)), null, Rules.defaults(), 0).plan();
+        var review = new MergeReview(null, () -> {});
+        review.load(plan);
+        assertEquals(List.of(add, other), review.files(Tab.ADD));
+        assertEquals(List.of(same), review.files(Tab.IDENTICAL));
+        assertEquals(List.of(invalid), review.files(Tab.FAILED));
+        assertEquals(4, review.pending().size());
+        review.keepExactOriginals();
+        assertEquals(List.of(add, other), review.files(Tab.EXCLUDE));
+        assertFalse(review.canCommit());
+        review.choose(other, Decision.ADD);
+        assertEquals(List.of(add), review.files(Tab.EXCLUDE));
+        assertEquals(List.of(other), review.files(Tab.ADD));
+        assertTrue(review.files(Tab.ARCHIVE).isEmpty());
+        review.undo();
+        review.undo();
+        var replacing = plan.withChoices(Map.of(add.id(), Decision.REPLACE, other.id(), Decision.REPLACE));
+        assertEquals(List.of(first, second), replacing.replacements());
+        assertEquals(List.of(add, other), replacing.additions());
+        assertTrue(replacing.excluded().isEmpty());
+        assertEquals(List.of(same), replacing.identical());
+        assertEquals(List.of(invalid), replacing.unreadable());
+        review.clear();
+        for (var tab : Tab.values()) assertTrue(review.files(tab).isEmpty());
     }
 
     @Test void mergeIncludesUnmatchedAndUndoesChoicesWithoutTouchingFiles() throws Exception {

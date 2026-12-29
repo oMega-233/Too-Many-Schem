@@ -21,6 +21,7 @@ import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 
 /** A window owns one document and its temporary graphics. No live buildings or input plans. */
@@ -28,6 +29,7 @@ public final class Details extends BaseDialog {
     final Library lib;
     final SchematicDraft draft;
     final boolean editable;
+    final Path libraryRoot;
     final String problem;
     final DetailCanvas canvas;
     final DetailHud hud;
@@ -44,14 +46,22 @@ public final class Details extends BaseDialog {
     private final Map<Integer, Transform> directions = new HashMap<>();
 
     public static void show(Library lib, Schematic schematic, SchematicInput input) {
+        open(lib, schematic, input, null);
+    }
+
+    public static void preview(Library lib, SchematicInput input, Path root) {
+        open(lib, null, input, root);
+    }
+
+    private static void open(Library lib, Schematic schematic, SchematicInput input, Path previewRoot) {
         try {
-            new Details(lib, schematic, input).show();
+            new Details(lib, schematic, input, previewRoot).show();
         } catch (Exception ex) {
             lib.error(ex);
         }
     }
 
-    private Details(Library lib, Schematic schematic, SchematicInput input) throws IOException {
+    private Details(Library lib, Schematic schematic, SchematicInput input, Path previewRoot) throws IOException {
         super("");
         this.lib = lib;
         this.source = input;
@@ -71,7 +81,8 @@ public final class Details extends BaseDialog {
             : layout != null && !ContentBindings.canEdit(layout)
                 ? t("Missing or invalid content bindings · read only", "内容映射缺失或无效 · 只读")
             : input != null && input.formatVersion() == 0 ? t("Legacy MSCH · read only", "旧版蓝图 · 只读") : "";
-        editable = lib.editor() && problem.isEmpty();
+        libraryRoot = previewRoot == null ? lib.root() : previewRoot;
+        editable = previewRoot == null && lib.editor() && problem.isEmpty();
         preview = schematic;
         if (preview == null && input != null) {
             preview = lib.decode(input);
@@ -384,7 +395,7 @@ public final class Details extends BaseDialog {
         prompt.buttons.button(t("Reload", "重新加载"), () -> {
             prompt.hide();
             try {
-                var replacement = new Details(lib, lib.nativeFor(fresh), fresh);
+                var replacement = new Details(lib, lib.nativeFor(fresh), fresh, null);
                 hide();
                 replacement.show();
             } catch (Exception ex) {

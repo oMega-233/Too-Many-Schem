@@ -101,6 +101,12 @@ public final class MergePlan {
     public List<SchematicInput> additions() {
         return incoming.stream().filter(input -> input.structurallyReadable() && decisions.get(input.id()) != Decision.EXCLUDE).toList();
     }
+    public List<SchematicInput> excluded() {
+        return incoming.stream().filter(input -> input.structurallyReadable() && decisions.get(input.id()) == Decision.EXCLUDE).toList();
+    }
+    public List<SchematicInput> unreadable() {
+        return incoming.stream().filter(input -> !input.structurallyReadable()).toList();
+    }
     public List<SchematicInput> replacements() {
         Set<String> ids = replacementIds();
         return original.stream().filter(input -> ids.contains(input.id())).toList();
@@ -131,7 +137,6 @@ public final class MergePlan {
         return (int)conflicts.stream().map(c -> c.incoming().id())
             .filter(id -> decisions.get(id) == Decision.EXCLUDE).distinct().count();
     }
-    public int unreadableCount() { return (int)incoming.stream().filter(i -> !i.structurallyReadable()).count(); }
 
     /** Apply explicit file decisions to the current comparison, never to an old conflict list. */
     public MergePlan withChoices(Map<String, Decision> decisions) {

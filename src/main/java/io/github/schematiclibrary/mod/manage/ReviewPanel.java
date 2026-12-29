@@ -19,6 +19,7 @@ import arc.scene.ui.layout.WidgetGroup;
 import arc.util.Align;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
+import io.github.schematiclibrary.mod.manage.ReviewSession.Report;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Row;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Side;
 import mindustry.Vars;
@@ -63,6 +64,7 @@ final class ReviewPanel extends Table {
     final ResultList results = new ResultList();
     private boolean participating, shownParticipating;
     private Side shownLeft, shownRight;
+    private Report report;
     private ViewKey previousView;
     private record ViewKey(String left, String right, ReviewSession.RowKey row, boolean participating) {}
     private final ReviewCanvas.Camera camera = new ReviewCanvas.Camera();
@@ -275,6 +277,7 @@ final class ReviewPanel extends Table {
     }
 
     void loading() {
+        report = null;
         results.loading();
         list.clear();
         firstBound = endBound = -1;
@@ -283,7 +286,8 @@ final class ReviewPanel extends Table {
         differences.clear();
     }
 
-    void replace(List<Row> rows) {
+    void replace(List<Row> rows, Report report) {
+        this.report = report;
         results.replace(rows);
         redraw();
     }
@@ -388,7 +392,7 @@ final class ReviewPanel extends Table {
         pair.show(showSide(true, aligned.left(), markers.left()), aligned.right() == null ? null :
             showSide(false, aligned.right(), markers.right()));
         if (merge != null) differences.table(mergeActions::accept).growX().row();
-        DifferenceSummary.show(differences, lib, aligned.left(), aligned.right(), merge);
+        DifferenceSummary.show(differences, lib, aligned.left(), aligned.right(), merge, report);
         compact(pair);
         compact(differences);
     }
@@ -402,9 +406,9 @@ final class ReviewPanel extends Table {
         String labels = canvas.labels();
         return new Table(Styles.black6, pane -> {
             pane.table(title -> {
-                String clipboard = lib.t("Clipboard", "剪贴板");
                 String name = lib.schematicTitle(side.file());
-                String source = side.filename(clipboard);
+                String source = side.file().source().isEmpty() ? lib.t("Clipboard", "剪贴板")
+                    : report.relativePath(side.file());
                 title.table(names -> {
                     names.add(name).name(first ? "review-title-left" : "review-title-right").ellipsis(true)
                         .growX().minWidth(0f).labelAlign(Align.left).row();
@@ -413,8 +417,7 @@ final class ReviewPanel extends Table {
                 }).growX().minWidth(0f).tooltip(tip -> {
                     tip.background(Styles.black9).margin(8);
                     tip.add(lib.t("Schematic  ", "蓝图名  ") + name).width(360f).wrap().row();
-                    tip.add(lib.t("File  ", "文件名  ") + source).width(360f).wrap().row();
-                    side.file().source().ifPresent(path -> tip.add(literal(path)).width(360f).wrap());
+                    tip.add(lib.t("File  ", "文件  ") + source).width(360f).wrap();
                 });
                 title.button(Icon.copy, Styles.emptyi, () -> {
                     Core.app.setClipboardText(Base64.getEncoder().encodeToString(side.file().rawBytes()));
@@ -462,7 +465,7 @@ final class ReviewPanel extends Table {
             for (int i = 0; i < members.size(); i++) {
                 var side = members.get(i);
                 int chosen = i;
-                var path = literal(side.file().source().orElseThrow());
+                var path = report.relativePath(side.file());
                 var choice = t.button(lib.schematicTitle(side.file()), Styles.flatTogglet, () -> {
                     dialog.hide();
                     // An archive/undo can finish while this popup is visible.
@@ -476,7 +479,7 @@ final class ReviewPanel extends Table {
                     .tooltip(Management.hint(() -> path));
                 choice.get().margin(6f);
                 choice.get().row();
-                choice.get().add("[lightgray]" + side.filename("")).minWidth(0f).growX().ellipsis(true).labelAlign(Align.left);
+                choice.get().add("[lightgray]" + path).minWidth(0f).growX().ellipsis(true).labelAlign(Align.left);
                 choice.get().getLabelCell().minWidth(0f).growX().ellipsis(true);
                 choice.get().getLabel().setAlignment(Align.left);
                 choice.row();

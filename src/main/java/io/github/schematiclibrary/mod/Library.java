@@ -72,6 +72,11 @@ public final class Library implements AutoCloseable {
             .orElseGet(() -> t("Untitled schematic", "未命名蓝图"));
     }
 
+    /** Display only. File identity and comparison never depend on a rendered path. */
+    public static String relativePath(Path root, SchematicInput file) {
+        return file.source().map(path -> root.relativize(path).toString().replace("[", "[[")).orElse("");
+    }
+
     public String categoryName(Category category) {
         return Core.bundle.get("database-tag." + category.name());
     }

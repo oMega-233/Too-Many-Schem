@@ -26,10 +26,13 @@ import io.github.schematiclibrary.mod.edit.Details;
 import io.github.schematiclibrary.mod.manage.Management;
 import io.github.schematiclibrary.mod.browse.BrowseEntry.SavedText;
 import io.github.schematiclibrary.schematic.SchematicInput;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import mindustry.Vars;
 import mindustry.game.EventType;
 import mindustry.gen.Icon;
@@ -73,7 +76,7 @@ public final class Browser {
         }
     }
 
-    private Browser(Library lib, BaseDialog dialog, CardGrid.Incoming actions) {
+    private Browser(Library lib, BaseDialog dialog, Snapshot actions) {
         this.lib = lib;
         this.dialog = dialog;
         local = actions == null;
@@ -136,16 +139,17 @@ public final class Browser {
         });
     }
 
-    /** Management supplies the snapshot and all card actions. No native hooks or global event handlers. */
-    public static Browser files(Library lib, BaseDialog host, boolean merging,
-                                Consumer<SchematicInput> preview, Consumer<SchematicInput> remove) {
-        var actions = new CardGrid.Incoming(preview, remove, merging);
+    /** Management supplies the snapshot and extra card actions. No native hooks or global event handlers. */
+    public record Snapshot(Supplier<Path> root, boolean merging, BiConsumer<Table, SchematicInput> actions,
+                           Map<SchematicInput, String> unsupported) {}
+
+    public static Browser files(Library lib, BaseDialog host, Snapshot actions) {
         var browser = new Browser(lib, host, actions);
         browser.mountFiles(actions);
         return browser;
     }
 
-    private void mountFiles(CardGrid.Incoming actions) {
+    private void mountFiles(Snapshot actions) {
         open = true;
         var bar = dialog.cont.table().growX().padBottom(4).get();
         dialog.cont.row();
@@ -169,7 +173,11 @@ public final class Browser {
     }
 
     public void replace(List<SchematicInput> files) {
-        scroll = pane.getScrollY();
+        replace(files, false);
+    }
+
+    public void replace(List<SchematicInput> files, boolean scrollToTop) {
+        scroll = scrollToTop ? 0 : pane.getScrollY();
         index.replace(files);
         tags();
         apply(false);
@@ -441,12 +449,13 @@ public final class Browser {
         // BaseDialog overlays Back and Import. Move the original pair just enough
         // to clear the palette and scale together only when a full pair cannot fit.
         float width = Core.scene.getWidth() / Scl.scl();
-        float scale = Math.min(1f, (width - right - 28) / 432);
         var buttons = dialog.buttons;
+        float span = local ? 432 : buttons.getPrefWidth() / Scl.scl();
+        float scale = Math.min(1f, (width - right - 28) / span);
         buttons.setOrigin(Align.bottomLeft);
         buttons.setTransform(scale != 1f);
         buttons.setScale(scale);
-        buttons.setTranslation(Scl.scl(Math.min(0, width - right - 14 - scale * (width + 432) / 2)), 0);
+        buttons.setTranslation(Scl.scl(Math.min(0, width - right - 14 - scale * (width + span) / 2)), 0);
     }
 
     public static void archiveChoice(Library lib, Table bar) {

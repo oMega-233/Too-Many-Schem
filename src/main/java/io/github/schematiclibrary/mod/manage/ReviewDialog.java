@@ -10,6 +10,7 @@ import io.github.schematiclibrary.files.ArchiveMode;
 import io.github.schematiclibrary.files.ImportHistory.PartialWrite;
 import io.github.schematiclibrary.files.MergeTargetException;
 import io.github.schematiclibrary.files.LibraryFilesStore.Change;
+import io.github.schematiclibrary.merge.MergePlan;
 import io.github.schematiclibrary.merge.MergePlan.Decision;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
@@ -147,10 +148,9 @@ final class ReviewDialog extends BaseDialog {
             HistoryDialog.undoButton(lib, buttons, this::undo).disabled(b -> writing || job != null || lib.nextUndo() == null);
         } else if (merging) {
             merge.undoButton(buttons, this::undo).width(184).disabled(b -> !canWrite() || !merge.dirty());
-            buttons.button(lib.t("Additions", "新增清单"), () -> merge.showAdditions(target.root(), canWrite()))
-                .disabled(b -> report == null || writing);
-            buttons.button(lib.t("Merge", "执行合并"), Icon.download, this::commit)
-                .name("commit-merge").disabled(b -> !canWrite() || !merge.canCommit());
+            buttons.button(lib.t("Preview merge", "预览合并"), Icon.zoom,
+                () -> merge.preview(report, this::commit))
+                .name("preview-merge").width(206).disabled(b -> !canWrite());
         } else if (mode == Mode.CLIPBOARD) {
             buttons.button(lib.t("Save copy", "保存副本"), Icon.save, this::save).disabled(b -> !canWrite());
         }
@@ -376,10 +376,15 @@ final class ReviewDialog extends BaseDialog {
 
     private void showResults() {
         var rows = merge == null ? report.rows() : merge.pending();
-        panel.replace(rows);
+        panel.replace(rows, report);
         long empty = report.issues().stream().filter(i -> i.status() == ProjectionBuilder.Status.EMPTY).count();
         long failed = report.issues().stream().filter(i -> !i.input().structurallyReadable()).count();
         long unsupported = report.issues().size() - empty - failed;
+        String readErrors = lib.t("Unreadable", "不可读") + " " + failed;
+        if (merge != null) {
+            long targetErrors = failed - merge.files(MergeReview.Tab.FAILED).size();
+            readErrors = targetErrors == 0 ? "" : lib.t("Target unreadable", "目标库不可读") + " " + targetErrors;
+        }
         long exact = rows.stream().filter(row -> row.extra() == 0 && !row.right().isEmpty()).count();
         hasExact = exact > 0;
         long near = report.rows().stream().filter(row -> row.extra() > 0).count();
@@ -389,7 +394,7 @@ final class ReviewDialog extends BaseDialog {
                 ? lib.t("No matches for the clipboard", "没有匹配剪贴板蓝图的候选")
                 : merge == null ? lib.t("Exact", "完全匹配") + " " + exact + "   " + lib.t("Near", "近似") + " " + near
                 : merge.summary())
-            + "    " + lib.t("Unreadable", "不可读") + " " + failed
+            + "   " + readErrors
             + "   " + lib.t("Unsupported", "无法比较") + " " + unsupported
             + "   " + lib.t("Empty", "空投影") + " " + empty;
     }
@@ -403,8 +408,11 @@ final class ReviewDialog extends BaseDialog {
             t.top();
             for (var issue : report.issues()) {
                 var input = issue.input();
-                var path = input.source().map(Object::toString).orElse(lib.t("Clipboard", "剪贴板"));
-                t.add("[accent]" + literal(path) + "[]").wrap().growX().pad(6f).row();
+                String path = input.source().isEmpty() ? lib.t("Clipboard", "剪贴板") : report.relativePath(input);
+                if (report.incoming() != null) {
+                    path = (report.isIncoming(input) ? lib.t("Incoming", "传入库") : lib.t("Target", "目标库")) + "  " + path;
+                }
+                t.add("[accent]" + path + "[]").wrap().growX().pad(6f).row();
                 if (issue.status() == ProjectionBuilder.Status.EMPTY) {
                     t.add(lib.t("No participating buildings.", "没有参与比较的方块。")).growX().row();
                 }
@@ -475,13 +483,13 @@ final class ReviewDialog extends BaseDialog {
         var groups = report.rows().stream().filter(ReviewSession.Row::group).count();
         String scope = active != null && active.group()
             ? lib.t("Keep the second in every other group. Keep this file on the right",
-                "其余组保留第二张。当前组保留右侧文件") + "\n" + relative(panel.results.side(false).file())
+                "其余组保留第二张。当前组保留右侧文件") + "\n" + report.relativePath(panel.results.side(false).file())
             : lib.t("Keep the second member of every exact group. No exact group is selected.",
                 "未选中完全匹配组。每个完全匹配组均保留第二张。");
         if (active != null && active.extra() > 0) {
             for (var side : List.of(panel.results.side(true), panel.results.side(false))) {
                 if (files.contains(side.file())) scope += "\n[accent]" + lib.t("Shown here and scheduled for archive",
-                    "当前近似对比中将归档的文件") + "[]  " + relative(side.file());
+                    "当前近似对比中将归档的文件") + "[]  " + report.relativePath(side.file());
             }
         }
         Vars.ui.showConfirm(lib.t("Keep one per exact group?", "每个完全匹配组保留一张？"),
@@ -490,17 +498,13 @@ final class ReviewDialog extends BaseDialog {
             () -> archive(files));
     }
 
-    private String relative(SchematicInput file) {
-        return literal(target.root().relativize(file.source().orElseThrow()));
-    }
-
-    private void commit() {
+    private void commit(MergePlan plan) {
         Path root = target.root();
         var mode = lib.archiveMode();
-        merge.confirm(root.toString(), plan -> write(store -> store.merge(plan, root, mode), () -> {
+        write(store -> store.merge(plan, root, mode), () -> {
             Vars.ui.showInfoFade(lib.t("Merge complete", "合并完成"));
             if (isShown()) hide();
-        }));
+        });
     }
 
     private void save() {

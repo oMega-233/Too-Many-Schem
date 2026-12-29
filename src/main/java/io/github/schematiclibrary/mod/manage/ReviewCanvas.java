@@ -153,12 +153,10 @@ public final class ReviewCanvas extends Element {
         }
     }
 
-    /** Single-file merge and clipboard previews use the same inspection and camera as either side of a pair. */
+    /** Clipboard previews use the same inspection and camera as either side of a pair. */
     public static void addSingle(BaseDialog dialog, Library lib, SchematicInput input) {
         var canvas = new ReviewCanvas(lib, Side.single(input), Set.of(), new Camera(), false);
         dialog.hidden(canvas::dispose);
-        input.source().ifPresent(path -> dialog.cont.add(Management.literal(path.getFileName()))
-            .color(Color.lightGray).minWidth(0).ellipsis(true).growX().tooltip(Management.literal(path)).row());
         input.schematic().ifPresent(data -> canvas.addSummary(dialog.cont, data));
         if (canvas.available()) {
             dialog.cont.add(canvas).grow().row();

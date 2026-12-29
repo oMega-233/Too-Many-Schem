@@ -12,9 +12,8 @@ import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
-
-import static io.github.schematiclibrary.mod.manage.Management.literal;
 
 /** Browse all target files, including singletons, without redirecting the stock library. */
 final class TargetBrowser extends BaseDialog {
@@ -33,7 +32,11 @@ final class TargetBrowser extends BaseDialog {
             Browser.archiveChoice(lib, header);
             header.button(Icon.refresh, Styles.emptyi, this::reload).size(44f).tooltip(lib.t("Refresh files", "刷新文件"));
         }).growX().pad(6).row();
-        filter = Browser.files(lib, this, false, this::preview, this::archive);
+        filter = Browser.files(lib, this, new Browser.Snapshot(() -> this.source.root(), false, (row, file) -> {
+            row.add().growX();
+            row.button(Icon.trash, Styles.emptyi, () -> archive(file))
+                .name("archive-target").tooltip(lib.t("Archive", "归档"));
+        }, Map.of()));
         filter.replace(source.files());
         addCloseButton();
         HistoryDialog.undoButton(lib, buttons, this::undo).disabled(b -> busy || lib.nextUndo() == null);
@@ -54,17 +57,6 @@ final class TargetBrowser extends BaseDialog {
         // after any file operation, but retain it for navigation and clipboard rule edits.
         refreshOnClose = true;
         if (closeRequested) hide();
-    }
-
-    private void preview(SchematicInput file) {
-        if (!file.structurallyReadable()) {
-            Vars.ui.showInfo(literal(file.issues().getFirst().detail()));
-            return;
-        }
-        var dialog = new BaseDialog(lib.schematicTitle(file));
-        ReviewCanvas.addSingle(dialog, lib, file);
-        dialog.addCloseButton();
-        dialog.show();
     }
 
     private void paste() {

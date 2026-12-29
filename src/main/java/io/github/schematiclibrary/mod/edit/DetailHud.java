@@ -14,6 +14,7 @@ import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import arc.scene.ui.layout.WidgetGroup;
 import arc.util.Align;
+import io.github.schematiclibrary.mod.Library;
 import mindustry.gen.Icon;
 import mindustry.gen.Tex;
 import mindustry.ui.Styles;
@@ -82,8 +83,9 @@ final class DetailHud extends WidgetGroup {
         bar.button(Icon.infoCircle, Styles.clearNonei, 26, view.summary::toggle).size(42).tooltip(tip -> {
             tip.background(Styles.black9).margin(8);
             tip.add(t("Toggle schematic information", "显示或隐藏蓝图信息")).row();
-            if (view.source != null) view.source.source().ifPresent(path ->
-                tip.add(path.toString().replace("[", "[[")).width(340).wrap().row());
+            if (view.source != null && view.source.source().isPresent()) {
+                tip.add(Library.relativePath(view.libraryRoot, view.source)).width(340).wrap().row();
+            }
             tip.label(view::status).wrap().width(340);
         });
         button(bar, Icon.eyeOff, t("Hide panels · Esc to restore", "隐藏面板 · Esc 恢复"), view::togglePanels);

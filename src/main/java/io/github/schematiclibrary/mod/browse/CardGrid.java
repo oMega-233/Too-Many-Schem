@@ -25,7 +25,6 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import mindustry.Vars;
 import mindustry.game.Schematic;
 import mindustry.gen.Icon;
@@ -40,9 +39,6 @@ final class CardGrid extends WidgetGroup {
     private static final int cardWidth = 200, actionHeight = 50, cardHeight = cardWidth + actionHeight, padding = 4;
     private static final int columnWidth = cardWidth + 2 * padding, rowHeight = cardHeight + 2 * padding;
 
-    record Incoming(Consumer<SchematicInput> preview, Consumer<SchematicInput> remove, boolean merging) {
-    }
-
     /** Bind one row above and below the visible rows, even after shrinking the result set. */
     record Window(int first, int end) {
         static Window around(int total, int columns, int top, int shown) {
@@ -55,7 +51,7 @@ final class CardGrid extends WidgetGroup {
     private final Library lib;
     private final SchematicsDialog dialog;
     private final ScrollPane pane;
-    private final Incoming incoming;
+    private final Browser.Snapshot incoming;
     private final Map<Integer, Card> visible = new HashMap<>();
     private List<BrowseEntry> results = List.of();
     private Window bound;
@@ -66,11 +62,11 @@ final class CardGrid extends WidgetGroup {
         this(lib, dialog, pane, null);
     }
 
-    CardGrid(Library lib, ScrollPane pane, Incoming incoming) {
+    CardGrid(Library lib, ScrollPane pane, Browser.Snapshot incoming) {
         this(lib, null, pane, incoming);
     }
 
-    private CardGrid(Library lib, SchematicsDialog dialog, ScrollPane pane, Incoming incoming) {
+    private CardGrid(Library lib, SchematicsDialog dialog, ScrollPane pane, Browser.Snapshot incoming) {
         this.lib = lib;
         this.dialog = dialog;
         this.pane = pane;
@@ -210,10 +206,7 @@ final class CardGrid extends WidgetGroup {
     }
 
     private void activate(BrowseEntry entry) {
-        if (incoming != null) {
-            if (entry.enumerated) incoming.preview.accept(entry.input);
-            else Vars.ui.showInfo(reason(entry));
-        } else if (Vars.state.isMenu()) {
+        if (incoming != null || Vars.state.isMenu()) {
             inspect(entry);
         } else if (!Vars.state.rules.schematicsAllowed) {
             Vars.ui.showInfo("@schematic.disabled");
@@ -228,6 +221,8 @@ final class CardGrid extends WidgetGroup {
     private void inspect(BrowseEntry entry) {
         if (entry.nativeRow == null && !entry.enumerated) {
             Vars.ui.showInfo(reason(entry));
+        } else if (incoming != null) {
+            Details.preview(lib, entry.input, incoming.root().get());
         } else {
             Details.show(lib, entry.nativeRow, entry.input);
         }
@@ -241,6 +236,9 @@ final class CardGrid extends WidgetGroup {
                     "游戏仍列出此蓝图，但已排除本地文件操作。");
             }
             return "";
+        }
+        if (incoming != null && incoming.unsupported().containsKey(entry.input)) {
+            return incoming.unsupported().get(entry.input);
         }
         String state = entry.input.issues().stream().map(i -> i.detail()).reduce((a, b) -> a + "\n" + b).orElse("");
         if (incoming == null && entry.nativeRow == null && state.isEmpty()) {
@@ -279,10 +277,10 @@ final class CardGrid extends WidgetGroup {
                 preview.add(new Table(t -> t.image(Icon.warning)));
             }
             var issue = reason(entry);
-            String name = incoming == null ? entry.title : lib.schematicTitle(entry.input);
+            String name = incoming == null ? entry.title : entry.enumerated ? lib.schematicTitle(entry.input) : filename();
             preview.add(new Table(overlay -> caption(overlay, name, issue)));
-            String tip = incoming == null ? name : lib.t("Schematic  ", "蓝图名  ") + name
-                + "\n" + lib.t("File  ", "文件名  ") + filename();
+            String tip = incoming == null || !entry.enumerated ? name : lib.t("Schematic  ", "蓝图名  ") + name
+                + "\n" + lib.t("File  ", "文件  ") + filename();
             if (!issue.isEmpty()) tip += "\n" + issue;
             add(preview).size(cardWidth).tooltip(tip);
             clicked(() -> {
@@ -305,7 +303,7 @@ final class CardGrid extends WidgetGroup {
         }
 
         private String filename() {
-            return entry.input.source().orElseThrow().getFileName().toString().replace("[", "[[");
+            return Library.relativePath(incoming.root().get(), entry.input);
         }
 
         private void caption(Table overlay, String name, String state) {
@@ -313,7 +311,7 @@ final class CardGrid extends WidgetGroup {
             overlay.table(Styles.black3, title -> title.add(name).name("schematic-title").style(Styles.outlineLabel)
                 .color(Color.white).top().growX().maxWidth(192f).ellipsis(true)
                 .labelAlign(Align.center)).growX().margin(1).pad(4).maxWidth(192f).padBottom(0);
-            if (incoming != null && !incoming.merging) {
+            if (incoming != null && !incoming.merging() && entry.enumerated) {
                 overlay.row();
                 overlay.table(Styles.black3, title -> title.add(filename()).name("source-filename")
                     .style(Styles.outlineLabel).color(Pal.lightishGray).fontScale(.9f)
@@ -321,8 +319,10 @@ final class CardGrid extends WidgetGroup {
                     .growX().margin(1).maxWidth(192f);
             }
             if (!state.isEmpty()) {
+                boolean unsupported = incoming != null && incoming.unsupported().containsKey(entry.input)
+                    || entry.input != null && !entry.input.semanticallyComparable();
                 String label = !entry.enumerated ? lib.t("Read error", "读取失败") :
-                    entry.input != null && !entry.input.semanticallyComparable() ? lib.t("Comparison unavailable", "无法比较") :
+                    unsupported ? lib.t("Unsupported", "无法比较") :
                     entry.nativeRow == null ? lib.t("File only", "仅文件") : lib.t("Warning", "警告");
                 overlay.row();
                 overlay.table(Styles.black3, box -> box.add(label, Color.orange)).bottom().expandY().padBottom(4);
@@ -342,30 +342,19 @@ final class CardGrid extends WidgetGroup {
             boolean local = entry.input != null && lib.writable(entry.input);
             buttons.left();
             buttons.defaults().size(40f, actionHeight);
+            var info = buttons.button(Icon.info, Styles.emptyi, () -> inspect(entry));
             if (incoming != null) {
-                buttons.button(Icon.info, Styles.emptyi, () -> activate(entry))
-                    .name("preview-incoming").tooltip(entry.input.source().orElseThrow().toString().replace("[", "[["));
-                if (entry.enumerated) {
-                    buttons.button(Icon.copy, Styles.emptyi, this::copy)
-                        .name("copy-incoming").tooltip(lib.t("Copy original code", "复制原始蓝图码"));
-                }
-                if (incoming.remove != null) {
-                    if (incoming.merging) {
-                        buttons.button(lib.t("Exclude", "排除"), Styles.cleart, () -> incoming.remove.accept(entry.input))
-                            .width(120).tooltip(lib.t("Exclude from merge", "不加入合并"));
-                    } else {
-                        buttons.add().growX();
-                        buttons.button(Icon.trash, Styles.emptyi, () -> incoming.remove.accept(entry.input))
-                            .name("archive-target").tooltip(lib.t("Archive", "归档"));
-                    }
-                }
-                return;
-            }
-            buttons.button(Icon.info, Styles.emptyi, () -> inspect(entry)).tooltip("@info.title");
+                info.name("preview-incoming").tooltip(filename());
+            } else info.tooltip("@info.title");
             if (s != null) buttons.button(Icon.upload, Styles.emptyi, () -> dialog.showExport(s)).tooltip("@editor.export");
             if (entry.enumerated || s != null) {
-                buttons.button(Icon.copy, Styles.emptyi, this::copy).tooltip(entry.input != null && entry.enumerated ? lib.t("Copy original code", "复制原始蓝图码")
+                var copy = buttons.button(Icon.copy, Styles.emptyi, this::copy).tooltip(entry.input != null && entry.enumerated ? lib.t("Copy original code", "复制原始蓝图码")
                     : lib.t("Copy native re-export", "复制游戏重新导出的蓝图码"));
+                if (incoming != null) copy.name("copy-incoming");
+            }
+            if (incoming != null) {
+                incoming.actions().accept(buttons, entry.input);
+                return;
             }
             // The native pencil reserializes its entire in-memory layout. Avoid dropping
             // missing blocks when the game has only decoded part of the source.

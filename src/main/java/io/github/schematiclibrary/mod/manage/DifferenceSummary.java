@@ -3,6 +3,7 @@ package io.github.schematiclibrary.mod.manage;
 import arc.scene.ui.layout.Table;
 import io.github.schematiclibrary.compare.Transform;
 import io.github.schematiclibrary.mod.Library;
+import io.github.schematiclibrary.mod.manage.ReviewSession.Report;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Side;
 import mindustry.ui.Styles;
 
@@ -32,7 +33,7 @@ final class DifferenceSummary {
         return n % 2 == 0 ? Integer.toString(n/2) : Double.toString(n/2d);
     }
 
-    static void show(Table footer, Library lib, Side left, Side right, MergeReview merge) {
+    static void show(Table footer, Library lib, Side left, Side right, MergeReview merge, Report report) {
         if (right == null) return;
         int delta = right.prepared().size() - left.prepared().size();
         String text = lib.t("Exact match under these rules", "按当前规则完全匹配");
@@ -44,7 +45,7 @@ final class DifferenceSummary {
         if (merge != null) {
             text += "\n" + lib.t("Keeping the incoming file replaces ", "保留传入图将替换 ")
                 + merge.replacementsFor(right.file()).stream()
-                    .map(f -> Management.literal(f.source().orElseThrow().getFileName()))
+                    .map(report::relativePath)
                     .collect(Collectors.joining(", "));
         }
         String description = text;

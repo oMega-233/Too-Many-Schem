@@ -3,19 +3,23 @@ package io.github.schematiclibrary.mod.manage;
 import arc.scene.ui.TextButton;
 import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Table;
+import io.github.schematiclibrary.compare.ProjectionBuilder;
 import io.github.schematiclibrary.merge.MergePlan;
 import io.github.schematiclibrary.merge.MergePlan.Decision;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.browse.Browser;
+import io.github.schematiclibrary.mod.manage.ReviewSession.Report;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Row;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import mindustry.Vars;
 import mindustry.gen.Icon;
+import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
@@ -34,8 +38,8 @@ final class MergeReview {
     private final ArrayDeque<Choice> history = new ArrayDeque<>();
     private MergePlan plan;
     private List<Row> pending = List.of();
-    private List<SchematicInput> additions = List.of();
-    private int replacements, unreadable;
+    enum Tab { ADD, EXCLUDE, ARCHIVE, IDENTICAL, FAILED }
+    private final EnumMap<Tab, List<SchematicInput>> groups = new EnumMap<>(Tab.class);
 
     MergeReview(Library lib, Runnable changed) {
         this.lib = lib;
@@ -46,7 +50,7 @@ final class MergeReview {
         history.clear();
         plan = null;
         pending = List.of();
-        additions = List.of();
+        groups.clear();
     }
 
     void load(MergePlan next) {
@@ -72,13 +76,16 @@ final class MergeReview {
         }
         plan = value.withChoices(decisions);
         pending = plan.pending().stream().map(Row::conflict).toList();
-        additions = plan.additions();
-        replacements = plan.replacements().size();
-        unreadable = plan.unreadableCount();
+        groups.put(Tab.ADD, plan.additions());
+        groups.put(Tab.EXCLUDE, plan.excluded());
+        groups.put(Tab.ARCHIVE, plan.replacements());
+        groups.put(Tab.IDENTICAL, plan.identical());
+        groups.put(Tab.FAILED, plan.unreadable());
     }
 
     boolean dirty() { return !history.isEmpty(); }
-    boolean canCommit() { return !additions.isEmpty(); }
+    List<SchematicInput> files(Tab tab) { return groups.getOrDefault(tab, List.of()); }
+    boolean canCommit() { return !files(Tab.ADD).isEmpty(); }
     List<Row> pending() { return pending; }
     List<SchematicInput> replacementsFor(SchematicInput file) { return plan.matchingOriginals(file.id()); }
 
@@ -105,12 +112,12 @@ final class MergeReview {
         var originals = action == Decision.REPLACE
             ? replacementsFor(incoming).stream().map(SchematicInput::id).collect(Collectors.toSet())
             : Set.<String>of();
-        var path = plan.directory().relativize(incoming.source().orElseThrow());
+        var path = Library.relativePath(plan.directory(), incoming);
         var choice = new Choice(action, Set.of(incoming.id()), originals, () -> switch (action) {
             case EXCLUDE -> lib.t("Exclude", "排除");
             case ADD -> lib.t("Add directly", "直接加入");
             case REPLACE -> lib.t("Keep incoming", "保留传入");
-        } + "  " + literal(path));
+        } + "  " + path);
         if (originals.size() > 1) {
             Vars.ui.showConfirm(lib.t("Archive all matching originals on commit?", "合并时归档匹配的全部原库蓝图？")
                 + "  × " + originals.size(), () -> apply(choice));
@@ -123,77 +130,99 @@ final class MergeReview {
         apply(new Choice(Decision.EXCLUDE, ids, Set.of(), () -> lib.t("Keep library copies", "完全重复组全留库内") + "  × " + ids.size()));
     }
 
-    String summary() {
-        if (plan == null) return "";
-        return lib.t("Add", "新增") + " " + additions.size()
-            + "   " + lib.t("Replace", "替换") + " " + replacements
-            + "   " + lib.t("Identical", "相同") + " " + plan.identical().size()
-            + "   " + lib.t("Excluded", "排除") + " " + (plan.incoming().size() - additions.size() - unreadable)
-            + "   " + lib.t("Failed", "失败") + " " + unreadable
-            + "   " + lib.t("Unresolved", "未决") + " " + pending.size();
+    private String tabLabel(Tab tab) {
+        return switch (tab) {
+            case ADD -> lib.t("Add", "待加入");
+            case EXCLUDE -> lib.t("Excluded", "已排除");
+            case ARCHIVE -> lib.t("Archive", "待归档");
+            case IDENTICAL -> lib.t("Identical", "已相同");
+            case FAILED -> lib.t("Unreadable", "读取失败");
+        } + " " + files(tab).size();
     }
 
-    void confirm(String destination, Consumer<MergePlan> publish) {
+    String summary() {
+        if (plan == null) return "";
+        return counts("   ");
+    }
+
+    private String counts(String separator) {
+        return tabLabel(Tab.ADD) + "   " + tabLabel(Tab.ARCHIVE) + "   " + tabLabel(Tab.EXCLUDE) + separator
+            + tabLabel(Tab.IDENTICAL) + "   " + tabLabel(Tab.FAILED) + "   " + lib.t("Unresolved", "未决") + " " + pending.size();
+    }
+
+    private void confirm(Path destination, Consumer<MergePlan> publish) {
         var confirmed = plan;
         String warning = pending.isEmpty() ? "" : "\n[accent]" +
             lib.t("Unresolved conflicts will keep both versions.", "未决冲突将同时保留两侧蓝图。");
         Vars.ui.showConfirm(lib.t("Commit merge?", "确认合并？"),
             lib.t("Target", "目标库") + "  " + literal(destination) + "\n"
                 + lib.t("Incoming (read only)", "传入库（只读）") + "  " + literal(confirmed.directory()) + "\n"
-                + summary() + warning,
+                + counts("\n") + warning,
             () -> publish.accept(confirmed));
     }
 
-    void showAdditions(Path target, boolean editable) {
-        new AdditionsDialog(target, editable).show();
+    void preview(Report report, Consumer<MergePlan> publish) {
+        new PreviewDialog(report, publish).show();
     }
 
-    private void roots(Table parent, Path target) {
-        parent.table(paths -> {
-            paths.add(lib.t("Target", "目标库")).left().padRight(12);
-            path(paths, target);
-            paths.add(lib.t("Incoming (read only)", "传入库（只读）")).left().padRight(12);
-            path(paths, plan.directory());
-        }).growX().pad(6f).row();
-    }
-
-    private static void path(Table paths, Path root) {
-        ReviewPanel.rootLabel(paths, () -> root, "").row();
-    }
-
-    private final class AdditionsDialog extends BaseDialog {
+    private final class PreviewDialog extends BaseDialog {
         private final Browser browser;
+        private Tab selected = Tab.ADD;
 
-        AdditionsDialog(Path target, boolean editable) {
-            super(lib.t("Files to add", "即将新增的蓝图"));
-            roots(cont, target);
-            cont.label(MergeReview.this::summary).wrap().growX().pad(8f).row();
-            browser = Browser.files(lib, this, true, file -> preview(file, target), editable ? file -> {
-                choose(file, Decision.EXCLUDE);
-                replace();
-            } : null);
-            addCloseButton();
-            if (editable) {
-                Runnable revert = () -> {
-                    undo();
-                    replace();
-                };
-                undoButton(buttons, revert).disabled(b -> !dirty());
-                Dialogs.shortcuts(this, revert, null);
+        PreviewDialog(Report report, Consumer<MergePlan> publish) {
+            super(lib.t("Merge preview", "合并预览"));
+            Path target = report.target().root();
+            cont.table(tabs -> {
+                for (var tab : Tab.values()) {
+                    tabs.button("", Styles.flatTogglet, () -> {
+                        if (selected == tab) return;
+                        selected = tab;
+                        refreshFiles(true);
+                    }).name("preview-" + tab.name()).checked(b -> selected == tab)
+                        .growX().uniformX().minWidth(0).height(42).get().getLabel().setText(() -> tabLabel(tab));
+                }
+            }).growX().row();
+            Supplier<Path> root = () -> selected == Tab.ARCHIVE ? target : plan.directory();
+            cont.table(path -> {
+                path.label(() -> selected == Tab.ARCHIVE ? lib.t("Target", "目标库")
+                    : lib.t("Incoming (read only)", "传入库（只读）")).padRight(12);
+                ReviewPanel.rootLabel(path, root, "");
+            }).growX().pad(6).row();
+            var unsupported = new HashMap<SchematicInput, String>();
+            for (var issue : report.issues()) {
+                if (issue.status() == ProjectionBuilder.Status.UNSUPPORTED && issue.input().structurallyReadable()) {
+                    unsupported.put(issue.input(), issue.details().stream()
+                        .map(detail -> literal(detail.code() + "  " + detail.detail())).collect(Collectors.joining("\n")));
+                }
             }
-            replace();
+            browser = Browser.files(lib, this, new Browser.Snapshot(root, true, this::cardActions, unsupported));
+            buttons.defaults().size(180, 54);
+            buttons.button("@back", Icon.left, this::hide).name("preview-back");
+            closeOnBack();
+            Runnable revert = () -> {
+                undo();
+                refreshFiles(false);
+            };
+            undoButton(buttons, revert).disabled(b -> !dirty());
+            Dialogs.shortcuts(this, revert, null);
+            buttons.button(lib.t("Merge", "执行合并"), Icon.download, () -> confirm(target, confirmed -> {
+                hide();
+                publish.accept(confirmed);
+            })).name("commit-merge").disabled(b -> !canCommit());
+            refreshFiles(true);
         }
 
-        private void replace() {
-            browser.replace(additions);
+        private void refreshFiles(boolean scrollToTop) {
+            browser.replace(files(selected), scrollToTop);
         }
-    }
 
-    private void preview(SchematicInput file, Path target) {
-        var preview = new BaseDialog(lib.schematicTitle(file));
-        roots(preview.cont, target);
-        ReviewCanvas.addSingle(preview, lib, file);
-        preview.addCloseButton();
-        preview.show();
+        private void cardActions(Table row, SchematicInput file) {
+            if (selected != Tab.ADD && selected != Tab.EXCLUDE) return;
+            boolean adding = selected == Tab.EXCLUDE;
+            row.button(adding ? lib.t("Add directly", "直接加入") : lib.t("Exclude", "排除"), Styles.cleart, () -> {
+                choose(file, adding ? Decision.ADD : Decision.EXCLUDE);
+                refreshFiles(false);
+            }).name(adding ? "preview-include" : "preview-exclude").width(120).get().getLabel().setFontScale(.88f);
+        }
     }
 }

@@ -62,7 +62,9 @@ final class MergePlanTest {
     @Test void unreadableInputsAreExplicitlyExcludedFromTheCommitSet() throws Exception {
         var invalid = SchematicInput.readBase64("invalid");
         var plan = new MergePlan(Path.of("external"), List.of(), List.of(invalid, input("good", false, false)));
-        assertEquals(1, plan.unreadableCount()); assertEquals(1, plan.additions().size());
+        assertEquals(List.of(invalid), plan.unreadable());
+        assertTrue(plan.excluded().isEmpty());
+        assertEquals(1, plan.additions().size());
     }
 
     private MergePlan compared(MergePlan plan, int extra) {

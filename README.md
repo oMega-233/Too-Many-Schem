@@ -51,7 +51,7 @@ Open **Database** in the main menu.
 | Action | What to expect |
 | --- | --- |
 | Find duplicates | Review exact matches and layouts with extra blocks side by side. Checked comparison rules ignore differences. A structural match can still behave differently. |
-| Merge libraries | Preview additions, choose which copies to keep, then confirm the merge. The incoming folder stays unchanged. |
+| Merge libraries | Choose which copies to keep, preview additions, exclusions and archives, then confirm the merge. The incoming folder stays unchanged. |
 | Operation history | Restore archived files and undo supported saves, batch changes and merges across restarts. |
 
 Choose features under **Settings → Schematic Library** and restart to apply.

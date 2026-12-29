@@ -74,7 +74,9 @@ Supported drawings show a still on the card. Open cards marked **GIF** to see th
 
 ![Set Processors to Full to compare code. Set Max extra to 0 for exact matches only, or raise it for near matches. Archive left and Archive right act immediately.](quick/en/compare.png)
 
-**2. Inspect a difference.** The example above ignores **Power**. Uncheck it, leave **Max extra** at 2 and open **Near**. The same pair now shows an extra power node on the right.
+Messages and processors always use **Full** if information blocks make up more than half of the original schematic or it has at most three other blocks.
+
+**2. Inspect a difference.** **Diff** outlines block and configuration differences in red, even when ignored. Uncheck **Power** and leave **Max extra** at 2. The same pair moves from **Exact** to **Near**.
 
 ![The result shows +1. The extra block has a red border. Its name and coordinates appear below.](quick/en/near.png)
 
@@ -82,13 +84,17 @@ Archiving one side takes effect immediately. Confirming **Keep right for exact**
 
 ## Merge libraries
 
-Main menu → **Database → Merge libraries**. Choose folders that are separate from each other. The target is on the left. The incoming library on the right stays read-only.
+**1. Main menu → Database → Merge libraries.** Choose separate folders. The target is on the left and the incoming library on the right. Each path is relative to its library folder.
 
 ![Keep old skips the incoming file. Add directly keeps both. Keep new archives matching originals at execution.](quick/en/merge.png)
 
 **Add directly** resolves this incoming file and keeps both versions, even if you change rules or click **Keep exact originals** later. **Skip** only hides the pair and leaves it unresolved.
 
-You can still change rules or press **Ctrl+Z** to undo a choice. Review **Additions** before clicking **Merge**. Only confirmation writes files. **Unresolved pairs keep both copies.**
+**2. Click Preview merge.** **Archive** lists originals to be replaced. Other tabs show incoming files. Identical and unreadable files are skipped. **Files marked Unsupported in the Add tab will still be imported.**
+
+![Switch tabs, open a read-only card or exclude a file. Use Add directly in Excluded to bring it back. Click Merge to review the final counts.](quick/en/preview.png)
+
+Press **Ctrl+Z** to undo a choice. Filters only change the view. Confirm **Merge** to apply the entire plan. **Unresolved pairs keep both copies.**
 
 ## Operation history
 
