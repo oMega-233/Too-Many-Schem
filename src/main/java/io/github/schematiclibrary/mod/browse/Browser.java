@@ -346,6 +346,8 @@ public final class Browser {
         pane.validate();
         pane.setScrollY(scroll);
         pane.updateVisualScroll();
+        // Input and disk callbacks can change the list after the scene's last act().
+        grid.bindWindow();
         if (submit && !waiting) {
             submit = false;
             if (Dialogs.top() == dialog) grid.submit();

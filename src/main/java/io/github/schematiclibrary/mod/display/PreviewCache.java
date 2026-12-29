@@ -95,15 +95,22 @@ final class PreviewCache {
         saved = input != null && input.source().isPresent() ? input : null;
     }
 
+    static void rekey(String previous, String next) {
+        if (ready.containsKey(next)) return;
+        var entry = ready.remove(previous);
+        if (entry != null) ready.put(next, entry);
+    }
+
+    boolean available() { return active != null || ready.containsKey(key); }
+
     private Still acquire(Entry entry) {
-        if (active != entry) {
-            active = entry;
-            entry.users++;
-        }
+        active = entry;
+        entry.users++;
         return entry.still;
     }
 
     Still poll(MschSchematic source, boolean priority, boolean oneShot) {
+        if (active != null) return active.still;
         var entry = ready.get(key);
         if (entry != null) {
             task = null;

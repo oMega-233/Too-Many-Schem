@@ -6,6 +6,7 @@ import arc.struct.ObjectSet;
 import arc.struct.OrderedMap;
 import arc.util.Log;
 import arc.util.Reflect;
+import io.github.schematiclibrary.mod.display.DisplayOverlay;
 import io.github.schematiclibrary.schematic.LibraryFiles;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import mindustry.Vars;
@@ -18,6 +19,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** The only adapter allowed to mutate the host registry. All calls run on the app thread. */
@@ -58,6 +60,7 @@ final class GameSchematics {
     void reconcile(FileIndex.Snapshot before, FileIndex.Snapshot now, Set<Path> touched) {
         local.clear();
         boolean changed = false;
+        var replaced = new HashMap<Path, Schematic>();
         for (Schematic item : Vars.schematics.all().copy()) {
             Path path = path(item);
             if (path == null) continue;
@@ -65,7 +68,7 @@ final class GameSchematics {
             if (touched.contains(path) || old != null && old != now.files().get(path)) {
                 Vars.schematics.all().remove(item, true);
                 Vars.schematics.getLoadouts().each((core, list) -> list.remove(item, true));
-                disposePreview(item);
+                replaced.put(path, item);
                 changed = true;
             } else {
                 local.put(path, item);
@@ -83,14 +86,41 @@ final class GameSchematics {
                 new Object[]{item, true}, Schematic.class, boolean.class);
             changed = true;
         }
+        replaced.forEach((path, previous) -> {
+            if (replacePreview(previous, local.get(path))) {
+                var old = before.files().get(path);
+                if (old != null) DisplayOverlay.retainPreview(old, now.files().get(path));
+            }
+        });
         if (changed) Vars.schematics.all().sort();
     }
 
-    void disposePreview(Schematic item) {
+    /** Native plan rendering consumes the ordered tiles, including configs, but no metadata. */
+    static boolean samePreview(Schematic a, Schematic b) {
+        if (a.width != b.width || a.height != b.height || a.tiles.size != b.tiles.size) return false;
+        for (int i = 0; i < a.tiles.size; i++) {
+            var left = a.tiles.get(i);
+            var right = b.tiles.get(i);
+            if (left.block != right.block || left.x != right.x || left.y != right.y
+                || left.rotation != right.rotation || !Objects.deepEquals(left.config, right.config)) return false;
+        }
+        return true;
+    }
+
+    void disposePreview(Schematic item) { replacePreview(item, null); }
+
+    /** Compare tiles only for cached plans, even on a library-wide tag update. */
+    private boolean replacePreview(Schematic item, Schematic replacement) {
         OrderedMap<Schematic, FrameBuffer> previews = Reflect.get(Schematics.class, Vars.schematics, "previews");
         ObjectSet<Schematic> errored = Reflect.get(Schematics.class, Vars.schematics, "errored");
         FrameBuffer buffer = previews.remove(item);
-        if (buffer != null) buffer.dispose();
         errored.remove(item);
+        if (buffer == null) return false;
+        if (replacement == null || !samePreview(item, replacement)) {
+            buffer.dispose();
+            return false;
+        }
+        previews.put(replacement, buffer);
+        return true;
     }
 }

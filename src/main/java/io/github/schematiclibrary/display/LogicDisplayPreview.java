@@ -537,7 +537,10 @@ public final class LogicDisplayPreview {
 
     private static final class Machine {
         final Program program;
+        private static final Object UNASSIGNED = new Object();
         final Map<String, Object> variables = new HashMap<>();
+        // Pure literals are reused across ticks, but never become part of the machine state.
+        final Map<String, Double> numbers = new HashMap<>();
         final java.util.Set<String> constantLinks;
         final List<Object> links;
         final ArrayList<Command> buffer = new ArrayList<>();
@@ -778,13 +781,19 @@ public final class LogicDisplayPreview {
 
         /** LAssembler.var: an unassigned name, or any token that is not a literal, is a null variable. */
         Object value(String token, Startup startup, int tick) {
-            if (variables.containsKey(token)) return variables.get(token);
-            if (token.length() > 1 && token.startsWith("\"") && token.endsWith("\""))
-                return LogicLiterals.unescape(token.substring(1, token.length() - 1));
+            Object assigned = variables.getOrDefault(token, UNASSIGNED);
+            if (assigned != UNASSIGNED) return assigned;
+            if (!token.startsWith("@")) {
+                if (token.length() > 1 && token.startsWith("\"") && token.endsWith("\""))
+                    return LogicLiterals.unescape(token.substring(1, token.length() - 1));
+                return switch (token) {
+                    case "null" -> null;
+                    case "true" -> 1d;
+                    case "false" -> 0d;
+                    default -> numbers.computeIfAbsent(token, LogicLiterals::number);
+                };
+            }
             return switch (token) {
-                case "null" -> null;
-                case "true" -> 1d;
-                case "false" -> 0d;
                 case "@counter" -> (double)pc;
                 case "@pi" -> Math.PI;
                 case "@e" -> Math.E;
@@ -802,9 +811,9 @@ public final class LogicDisplayPreview {
                 default -> {
                     Object constant = gameConstant(token);
                     if (constant != null) yield constant;
-                    if (token.startsWith("@") && !token.equals("@author") && !token.equals("@version"))
+                    if (!token.equals("@author") && !token.equals("@version"))
                         throw unsupported("External or unknown global: " + token);
-                    yield LogicLiterals.number(token);
+                    yield null;
                 }
             };
         }

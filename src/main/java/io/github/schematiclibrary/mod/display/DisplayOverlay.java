@@ -63,10 +63,11 @@ public final class DisplayOverlay extends Element {
 
     @Override public void draw() {
         if (base == null || source == null || disposed) return;
-        var top = Dialogs.top();
-        if (top != null && !isDescendantOf(top)) {
-            suspend();
-            return;
+        // The grid remains visible through child dialogs. Keep painting its existing
+        // stills, but don't start cold work behind a detail view.
+        if (!frozen && !request.available()) {
+            var top = Dialogs.top();
+            if (top != null && !isDescendantOf(top)) return;
         }
         float tile = base.getImageWidth() / (source.width + 2f);
         float left = x + base.getImageX() + tile;
@@ -104,14 +105,12 @@ public final class DisplayOverlay extends Element {
         if (base == null || animate || freezeResult) customViews.add(this);
         var still = frozen ? last : request.poll(source, base == null || animate, freezeResult);
         if (still == null) return;
-        if (base == null || animate || freezeResult) last = still;
+        if (base == null && last != still) status = description(still.preview());
+        if (base == null || freezeResult) last = still;
         // Consume the one-shot result even while the game is preparing the base thumbnail.
         if (freezeResult) frozen = true;
         if (base != null && (base.getDrawable() == null || tileSize <= 0)) return;
-        if (still.frame() == null) {
-            status = description(still.preview());
-            return;
-        }
+        if (still.frame() == null) return;
         if (!frozen && animate && still.preview().animated()) {
             if (playback == null) playback = new Playback(now);
             if (!playback.stopped) {
@@ -122,7 +121,6 @@ public final class DisplayOverlay extends Element {
         if (!frozen) paused = null;
         var frame = playback == null ? paused : playback.frame;
         var textures = frame != null || frozen ? local : still.textures();
-        status = description(still.preview());
         if (base != null && !textures.admitCard(still.frame())) return;
         int savedColor = Draw.getColor().rgba8888();
         Draw.color(Color.white, base == null ? 1 : parentAlpha);
@@ -181,6 +179,11 @@ public final class DisplayOverlay extends Element {
         paused = null;
         draftScreens = null;
         last = null;
+    }
+
+    /** The host verified that only metadata changed. Keep the same shared GPU textures. */
+    public static void retainPreview(SchematicInput previous, SchematicInput next) {
+        PreviewCache.rekey(previous.id(), next.id());
     }
 
     public static void disposeAll() {

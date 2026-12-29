@@ -24,7 +24,7 @@ import io.github.schematiclibrary.mod.edit.ContentBindings;
 import io.github.schematiclibrary.mod.edit.Details;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import java.util.Base64;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import mindustry.Vars;
@@ -54,7 +54,7 @@ final class CardGrid extends WidgetGroup {
     private final SchematicsDialog dialog;
     private final ScrollPane pane;
     private final Browser.Snapshot incoming;
-    private final Map<Integer, Card> visible = new HashMap<>();
+    private final Map<BrowseEntry, Card> visible = new IdentityHashMap<>();
     private List<BrowseEntry> results = List.of();
     private Window bound;
     private int columns = 1, selected;
@@ -181,7 +181,8 @@ final class CardGrid extends WidgetGroup {
     boolean set(List<BrowseEntry> results) {
         if (!results.isEmpty() && this.results.equals(results)) return false;
         int restored = hasKeyboard() && !this.results.isEmpty() ? results.indexOf(this.results.get(selected)) : -1;
-        release();
+        if (results.isEmpty() || this.results.isEmpty()) release();
+        bound = null;
         this.results = results;
         selected = restored >= 0 ? restored : 0;
         if (results.isEmpty()) {
@@ -206,43 +207,52 @@ final class CardGrid extends WidgetGroup {
 
     @Override
     public void act(float delta) {
-        if (!results.isEmpty()) {
-            int cols = columns(pane.getWidth() / Scl.scl());
-            if (columns != cols) {
-                columns = cols;
-                invalidateHierarchy();
-            }
-            float row = Scl.scl(rowHeight), y = pane.getVisualScrollY();
-            var window = Window.around(results.size(), columns, (int)(y / row),
-                (int)Math.ceil(pane.getHeight() / row) + 1);
-            if (!window.equals(bound)) {
-                bound = window;
-                visible.entrySet().removeIf(entry -> {
-                    if (entry.getKey() >= window.first && entry.getKey() < window.end) return false;
-                    entry.getValue().release();
-                    entry.getValue().remove();
-                    return true;
-                });
-                for (int i = window.first; i < window.end; i++) {
-                    if (!visible.containsKey(i)) {
-                        var card = new Card(i);
-                        visible.put(i, card);
-                        addChild(card);
-                    }
-                }
-                invalidate();
+        bindWindow();
+        super.act(delta);
+    }
+
+    /** Keep the card and its native thumbnail together when filtering or shifting rows. */
+    void bindWindow() {
+        if (results.isEmpty() || pane.getWidth() <= 0 || pane.getHeight() <= 0) return;
+        int cols = columns(pane.getWidth() / Scl.scl());
+        if (columns != cols) {
+            columns = cols;
+            invalidateHierarchy();
+        }
+        float row = Scl.scl(rowHeight);
+        var window = Window.around(results.size(), columns, (int)(pane.getVisualScrollY() / row),
+            (int)Math.ceil(pane.getHeight() / row) + 1);
+        if (window.equals(bound)) return;
+        bound = window;
+        for (int i = window.first; i < window.end; i++) {
+            var entry = results.get(i);
+            var card = visible.get(entry);
+            if (card == null) {
+                card = new Card(i);
+                visible.put(entry, card);
+                addChild(card);
+            } else if (card.index != i) {
+                card.index = i;
+                if (selection != null) card.controls.getChildren().first().name = "batch-check-" + i;
             }
         }
-        super.act(delta);
+        visible.values().removeIf(card -> {
+            int i = card.index;
+            if (i >= window.first && i < window.end && results.get(i) == card.entry) return false;
+            card.release();
+            card.remove();
+            return true;
+        });
+        invalidate();
     }
 
     @Override
     public void layout() {
         int cols = columns;
         float x = (width - Math.min(cols, results.size()) * Scl.scl(columnWidth)) / 2;
-        visible.forEach((index, card) -> card.setBounds(
-            x + Scl.scl(index % cols * columnWidth + padding), height - Scl.scl((index / cols + 1) * rowHeight - padding),
-            Scl.scl(cardWidth), Scl.scl(cardHeight)));
+        for (var card : visible.values()) card.setBounds(
+            x + Scl.scl(card.index % cols * columnWidth + padding), height - Scl.scl((card.index / cols + 1) * rowHeight - padding),
+            Scl.scl(cardWidth), Scl.scl(cardHeight));
     }
 
     void submit() {
@@ -297,7 +307,7 @@ final class CardGrid extends WidgetGroup {
         final BrowseEntry entry;
         final Schematic imageSource;
         final Table controls;
-        final int index;
+        int index;
 
         Card(int index) {
             super(new ButtonStyle(Styles.flati));
@@ -313,7 +323,7 @@ final class CardGrid extends WidgetGroup {
             if (imageSource != null) {
                 var image = new SchematicImage(imageSource);
                 preview.add(image);
-                if (lib.displays()) {
+                if (lib.displays() && entry.hasDisplay()) {
                     if (entry.input != null) preview.add(new DisplayOverlay(entry.input, image, false));
                     else {
                         var layout = entry.nativeDisplay();

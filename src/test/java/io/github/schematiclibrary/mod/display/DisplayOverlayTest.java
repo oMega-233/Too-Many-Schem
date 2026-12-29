@@ -1,15 +1,19 @@
 package io.github.schematiclibrary.mod.display;
 
+import arc.Application;
 import arc.Core;
 import arc.Graphics;
 import arc.graphics.GL20;
 import arc.graphics.Texture;
 import arc.graphics.g2d.Batch;
+import arc.graphics.g2d.Font;
 import arc.graphics.g2d.TextureRegion;
+import arc.mock.MockApplication;
 import arc.mock.MockGL20;
 import arc.mock.MockGraphics;
 import arc.scene.Scene;
 import arc.scene.style.BaseDrawable;
+import arc.scene.ui.Dialog;
 import arc.scene.ui.Image;
 import arc.util.Scaling;
 import io.github.mindustrysim.MschSchematic;
@@ -30,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class DisplayOverlayTest {
+    private final Application app = Core.app;
     private final Scene scene = Core.scene;
     private final Graphics graphics = Core.graphics;
     private final GL20 previousGl = Core.gl, previousGl20 = Core.gl20;
@@ -38,6 +43,7 @@ final class DisplayOverlayTest {
     private final CaptureBatch batch = new CaptureBatch();
 
     @BeforeEach void installRenderer() {
+        Core.app = new MockApplication();
         Core.graphics = new MockGraphics();
         Core.gl = Core.gl20 = gl;
         Core.batch = batch;
@@ -51,6 +57,7 @@ final class DisplayOverlayTest {
         Core.gl = previousGl;
         Core.gl20 = previousGl20;
         Core.graphics = graphics;
+        Core.app = app;
     }
 
     @Test void sharedStillsFreezeDetachAndDisposeOnTheUiThread() throws Exception {
@@ -206,6 +213,44 @@ final class DisplayOverlayTest {
         overlay.dispose();
         DisplayOverlay.disposeAll();
         assertEquals(gl.uploads, gl.deletions);
+    }
+
+    @Test void metadataChangeKeepsTheDisplayedPixelsAndAnAlreadyOpenDetail() throws Exception {
+        var layout = source();
+        var input = SchematicInput.read(MschSchematic.write(layout), null);
+        var tagged = SchematicInput.read(MschSchematic.write(MschSchematic.create(layout.width, layout.height,
+            Map.of("labels", "[Art]"), layout.tiles)), null);
+        var detail = new DisplayOverlay(input, null, false);
+        detail.drawAt(0, 0, 32);
+        drainWorker();
+        detail.drawAt(0, 0, 32);
+        assertEquals(1, gl.uploads);
+        var drawable = new BaseDrawable();
+        drawable.setMinWidth(1);
+        drawable.setMinHeight(1);
+        var base = new Image(drawable, Scaling.fit);
+        base.setBounds(0, 0, 128, 128);
+        base.validate();
+        var card = new DisplayOverlay(input, base, false);
+        card.draw();
+        var style = new Dialog.DialogStyle();
+        style.titleFont = new Font(new Font.FontData(), new TextureRegion(), false);
+        var dialog = new Dialog("", style);
+        Core.scene.add(dialog);
+        card.draw();
+        assertEquals(3, batch.draws, "a covered card still draws through the dialog");
+        DisplayOverlay.retainPreview(input, tagged);
+        card.dispose();
+        var next = new DisplayOverlay(tagged, base, false);
+        next.draw();
+        assertEquals(4, batch.draws, "a replacement card can draw before the dialog closes");
+        dialog.remove();
+        next.draw();
+        detail.drawAt(0, 0, 32);
+        assertEquals(6, batch.draws);
+        assertEquals(1, gl.uploads);
+        detail.dispose();
+        next.dispose();
     }
 
     @Test void visibleCardStartsBeforeItsNativeTextureAndUsesLowPriorityWorkers() throws Exception {

@@ -81,11 +81,15 @@ final class BrowseEntry {
         }
     }
 
+    boolean hasDisplay() {
+        return counts.containsKey("logic-display") || counts.containsKey("large-logic-display")
+            || counts.containsKey("tile-logic-display");
+    }
+
     /** The display interpreter needs building geometry, processor programs and switch states.
      * Detach only those values for visible native cards, without a host write/read round trip. */
     MschSchematic nativeDisplay() {
-        if (!counts.containsKey("logic-display") && !counts.containsKey("large-logic-display")
-            && !counts.containsKey("tile-logic-display")) return null;
+        if (!hasDisplay()) return null;
         var tiles = new ArrayList<MschSchematic.Tile>(nativeRow.tiles.size);
         for (var tile : nativeRow.tiles) {
             Object config = null;

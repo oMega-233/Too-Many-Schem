@@ -2,6 +2,9 @@ package io.github.schematiclibrary.mod;
 
 import arc.Core;
 import arc.Settings;
+import arc.struct.Seq;
+import arc.struct.StringMap;
+import mindustry.game.Schematic;
 import io.github.mindustrysim.MschSchematic;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import org.junit.jupiter.api.Test;
@@ -18,6 +21,23 @@ import static io.github.schematiclibrary.mod.Features.Feature.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LibraryTest {
+    @Test void onlyMetadataMayChangeWithoutInvalidatingTheNativePlan() {
+        var a = new Schematic(new Seq<>(), StringMap.of("name", "old"), 2, 3);
+        var b = new Schematic(new Seq<>(), StringMap.of("name", "new"), 2, 3);
+        b.labels.add("tag");
+        a.tiles.add(new Schematic.Stile(null, 0, 0, new byte[]{1, 2}, (byte)0));
+        b.tiles.add(new Schematic.Stile(null, 0, 0, new byte[]{1, 2}, (byte)0));
+        assertTrue(GameSchematics.samePreview(a, b));
+        b.tiles.first().rotation++;
+        assertFalse(GameSchematics.samePreview(a, b));
+        b.tiles.first().rotation--;
+        b.tiles.first().config = new byte[]{1, 3};
+        assertFalse(GameSchematics.samePreview(a, b));
+        b.tiles.first().config = a.tiles.first().config;
+        b.width++;
+        assertFalse(GameSchematics.samePreview(a, b));
+    }
+
     @Test void settingsAreIndependentAndChildrenFollowBrowser() {
         Settings previous = Core.settings;
         try {
