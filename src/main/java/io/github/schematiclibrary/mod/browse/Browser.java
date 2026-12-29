@@ -14,8 +14,6 @@ import arc.scene.ui.ScrollPane;
 import arc.scene.ui.TextField;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
-import arc.scene.ui.layout.WrapTable;
-import arc.struct.Seq;
 import arc.util.Align;
 import arc.util.Reflect;
 import io.github.schematiclibrary.files.ArchiveMode;
@@ -28,7 +26,6 @@ import io.github.schematiclibrary.mod.browse.BrowseEntry.SavedText;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -51,19 +48,19 @@ public final class Browser {
     private final boolean local;
     private final Runnable changed = () -> index(false);
     private final List<BrowseEntry> rows;
-    private ScrollPane pane, tagPane;
+    private final TagBar tags;
+    private ScrollPane pane;
     private TextField search, maxWidth, maxHeight;
     private Label count;
     private Table chips;
     private BlockPicker.Results content;
-    private List<String> stockTags = List.of();
     private List<BrowseEntry> batchResults = List.of();
     private BatchSelection selection;
     private Table batchMenu;
     private CardGrid grid;
     private BlockPicker picker;
     private boolean showPicker;
-    private boolean expanded, nativeChange, extracting, submit, open;
+    private boolean nativeChange, extracting, submit, open;
     private volatile int extractionSession;
     private int nativeRows;
     private float scroll;
@@ -85,6 +82,9 @@ public final class Browser {
         index = new BrowseIndex(lib.catalog(), Vars.content::block, actions != null && actions.compact());
         query = index.query;
         rows = index.rows;
+        tags = new TagBar(lib, dialog, index, () -> {
+            if (open) apply(true);
+        });
         showPicker = lib.filters();
         dialog.hidden(() -> {
             open = submit = false;
@@ -129,6 +129,7 @@ public final class Browser {
     private Browser(Library lib) {
         this(lib, Vars.ui.schematics, null);
         dialog.shown(() -> {
+            tags.restoreDefaults();
             open = true;
             mount();
             lib.onChange(changed);
@@ -142,7 +143,7 @@ public final class Browser {
         });
         Events.on(EventType.WorldLoadEvent.class, e -> {
             scroll = 0;
-            expanded = false;
+            tags.collapse();
             reset();
         });
         Events.run(EventType.Trigger.update, () -> {
@@ -175,7 +176,7 @@ public final class Browser {
         var tagRow = dialog.cont.table().growX().height(42).get().left();
         dialog.cont.row();
         tagRow.add("@schematic.tags").padRight(4);
-        tagPane = tagRow.pane(Styles.noBarPane, t -> {}).height(42).scrollY(false).growX().get();
+        tags.mount(tagRow.pane(Styles.noBarPane, t -> {}).height(42).scrollY(false).growX().get());
         pane = dialog.cont.pane(t -> {}).scrollX(false).grow().get();
         grid = new CardGrid(lib, pane, actions);
         mountControls();
@@ -190,7 +191,7 @@ public final class Browser {
     public void replace(List<SchematicInput> files, boolean scrollToTop) {
         scroll = scrollToTop ? 0 : pane.getScrollY();
         index.replace(files);
-        tags();
+        tags.rebuild();
         apply(false);
     }
 
@@ -202,7 +203,7 @@ public final class Browser {
         if (grid != null) grid.release();
         pane = nativePane(Vars.ui.schematics);
         search = dialog.cont.find(actor -> actor instanceof TextField);
-        tagPane = dialog.cont.find(actor -> actor instanceof ScrollPane && actor != pane);
+        tags.mount(dialog.cont.find(actor -> actor instanceof ScrollPane && actor != pane));
         // The stock Enter handler would otherwise place its stale first result before
         // the filtered grid gets a chance to resolve the current selection.
         Reflect.set(SchematicsDialog.class, dialog, "firstSchematic", null);
@@ -212,7 +213,6 @@ public final class Browser {
         search.setCursorPosition(query.rawText().length());
         Reflect.set(SchematicsDialog.class, dialog, "search", query.rawText());
         Reflect.set(SchematicsDialog.class, dialog, "rebuildPane", (Runnable)this::searchChanged);
-        stockTags = nativeTags();
         Reflect.set(SchematicsDialog.class, dialog, "rebuildTags", (Runnable)this::nativeTagChange);
         mountControls();
         index(true);
@@ -233,35 +233,11 @@ public final class Browser {
         ((Table)search.parent).marginLeft(10);
         ((Table)search.parent).getCell(search).minWidth(0).padLeft(8);
         toolbar((Table)search.parent);
-        Table tagRow = (Table)tagPane.parent;
-        tagRow.button(Icon.downOpen, Styles.emptyTogglei, () -> {
-            expanded = !expanded;
-            tags();
-        }).checked(b -> expanded).size(42).tooltip(lib.t("Expand or collapse tags", "展开或折叠标签"));
-    }
-
-    private List<String> nativeTags() {
-        Seq<String> tags = Reflect.get(SchematicsDialog.class, dialog, "tags");
-        return List.of(tags.toArray(String.class));
     }
 
     private void nativeTagChange() {
-        // The tag manager selects a tag by clicking its usage count. Consume that
-        // command before a later stock setup can apply a second, hidden filter.
-        Seq<String> selected = Reflect.get(SchematicsDialog.class, dialog, "selectedTags");
-        if (selected.any()) {
-            query.tags.clear();
-            query.tag(selected.first(), false);
-            selected.clear();
-            if (open) apply(true);
-        } else {
-            var next = nativeTags();
-            submit = false;
-            query.editTags(stockTags, next);
-            stockTags = next;
-            nativeChange = true;
-        }
-        if (open) tags();
+        submit = false;
+        if (tags.nativeChange()) nativeChange = true;
     }
 
     private void searchChanged() {
@@ -303,7 +279,7 @@ public final class Browser {
         if (!mounting) scroll = pane.getScrollY();
         nativeRows = Vars.schematics.all().size;
         index.replace(lib.inputs(), Vars.schematics.all(), lib::input);
-        tags();
+        tags.syncNative();
         apply(false);
     }
 
@@ -550,6 +526,7 @@ public final class Browser {
 
     private void reset() {
         query.clear();
+        tags.restoreDefaults();
         if (picker != null) picker.clearSearch();
         if (maxWidth != null) {
             maxWidth.clearText();
@@ -558,7 +535,7 @@ public final class Browser {
         if (!open) return;
         search.setText("");
         if (local) Reflect.set(SchematicsDialog.class, dialog, "search", "");
-        tags();
+        tags.rebuild();
         apply(true);
         focus();
     }
@@ -574,44 +551,6 @@ public final class Browser {
             query.blocks.clear();
             apply(true);
         }).size(38).tooltip(lib.t("Clear blocks", "清空方块"));
-    }
-
-    private void tags() {
-        var labels = new LinkedHashSet<String>();
-        labels.addAll(stockTags);
-        for (var row : rows) labels.addAll(row.tags);
-        labels.addAll(query.tags.keySet());
-        // The native pane has only its initial width during show and resize.
-        // Let Arc wrap at layout time, after the other controls have taken their space.
-        Table buttons = expanded ? new WrapTable() {
-            @Override protected void sizeChanged() {
-                super.sizeChanged();
-                float limit = getWidth() / Scl.scl() - 4;
-                for (var cell : getCells()) cell.maxWidth(limit);
-            }
-        } : new Table();
-        buttons.top().left();
-        for (String label : labels) {
-            var button = FilterButtons.tag(label, query, () -> {
-                tags();
-                apply(true);
-            });
-            if (expanded) button.getLabelCell().minWidth(0).ellipsis(true);
-            buttons.add(button).height(38).pad(2).wrapLabel(false)
-                .tooltip(label + "\n" + lib.t("Left click to include · Right click to exclude", "左键包含 · 右键排除"));
-        }
-        var table = (Table)tagPane.parent;
-        float maxHeight = expanded ? 3 * 42f : 42f;
-        dialog.cont.getCell(table).minHeight(42).maxHeight(maxHeight);
-        table.getCell(tagPane).minHeight(42).maxHeight(maxHeight);
-        float x = tagPane.getScrollX(), y = tagPane.getScrollY();
-        tagPane.setWidget(buttons);
-        tagPane.setScrollingDisabled(expanded, !expanded);
-        tagPane.validate();
-        tagPane.setScrollX(x);
-        tagPane.setScrollY(y);
-        tagPane.updateVisualScroll();
-        table.invalidateHierarchy();
     }
 
     private TextField dimensionField(Table row, int value, boolean horizontal) {

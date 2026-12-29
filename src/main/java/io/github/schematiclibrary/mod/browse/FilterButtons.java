@@ -1,8 +1,16 @@
 package io.github.schematiclibrary.mod.browse;
 
+import arc.func.Boolp;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
 import arc.input.KeyCode;
+import arc.scene.Element;
+import arc.scene.event.Touchable;
+import arc.scene.ui.Label;
 import arc.scene.ui.TextButton;
 import arc.scene.ui.TextButton.TextButtonStyle;
+import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import io.github.schematiclibrary.mod.browse.BrowseQuery.Range;
 import mindustry.gen.Tex;
@@ -28,6 +36,28 @@ final class FilterButtons {
             changed.run();
         });
         return button;
+    }
+
+    /** Overlay the glyphs without affecting native button measurement or hit testing. */
+    static void mark(Label label, Boolp hidden) {
+        var slash = new Element() {
+            @Override public void draw() {
+                if (!hidden.get()) return;
+                float dx = Math.min(label.getWidth() * .45f, Scl.scl(19f));
+                float dy = Scl.scl(12f);
+                // Arc folds non-transforming group offsets into the child being drawn.
+                float cx = x + label.x + label.getWidth() / 2, cy = y + label.y + label.getHeight() / 2;
+                Lines.stroke(Scl.scl(5));
+                Draw.color(Color.black, .65f * parentAlpha);
+                Lines.line(cx - dx, cy - dy, cx + dx, cy + dy);
+                Lines.stroke(Scl.scl(2));
+                Draw.color(Color.white, .64f * parentAlpha);
+                Lines.line(cx - dx, cy - dy, cx + dx, cy + dy);
+                Draw.reset();
+            }
+        };
+        slash.touchable = Touchable.disabled;
+        label.parent.addChild(slash);
     }
 
     static void blocks(Table strip, BrowseQuery query, Runnable changed) {

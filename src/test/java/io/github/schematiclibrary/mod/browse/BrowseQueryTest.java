@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static io.github.mindustrysim.MschSchematic.tile;
@@ -18,6 +19,34 @@ import static org.junit.jupiter.api.Assertions.*;
 class BrowseQueryTest {
     private static final BlockCatalog catalog = BlockCatalog.loadDefault();
     private final BrowseQuery query = new BrowseQuery();
+
+    @Test void reopeningRestoresDefaultsWithoutResettingUnrelatedFilters() throws IOException {
+        var hidden = Set.of("production", "test");
+        var item = production(2, false, "production");
+        query.search("production");
+        query.tag("manual", true);
+        query.restoreHidden(hidden);
+        assertFalse(query.matches(item));
+        query.tag("production", false);
+        assertTrue(query.matches(item));
+        query.tag("test", false);
+        query.tag("other", true);
+        assertEquals(Map.of("manual", false, "other", false), query.tags);
+        query.restoreHidden(Set.of("production", "other"));
+        assertFalse(query.matches(item));
+        assertEquals("production", query.rawText());
+        assertEquals(Boolean.FALSE, query.tags.get("manual"));
+        query.clear();
+        query.restoreHidden(hidden);
+        assertEquals(Map.of("production", false, "test", false), query.tags);
+    }
+
+    @Test void renameAndDeletionAreReportedEvenAfterManuallyRevealingATag() {
+        assertNull(query.editTags(List.of("a", "b"), List.of("b", "a")));
+        assertEquals(new BrowseQuery.TagEdit("a", "c"), query.editTags(List.of("a", "b"), List.of("c", "b")));
+        assertEquals(new BrowseQuery.TagEdit("c", null), query.editTags(List.of("c", "b"), List.of("b")));
+        assertTrue(query.tags.isEmpty());
+    }
 
     @Test
     void replacesOneRangeForProspectiveCountsAndNeverTreatsUnreadableAsEmpty() throws IOException {

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** The same predicate drives the grid, Enter, and prospective block counts. */
@@ -85,6 +86,10 @@ final class BrowseQuery {
         scopes.clear();
     }
 
+    void restoreHidden(Set<String> hidden) {
+        for (String label : hidden) tags.put(label, false);
+    }
+
     void tag(String label, boolean exclude) {
         if (exclude) tags.put(label, false);
         else if (tags.remove(label) == null) tags.put(label, true);
@@ -92,14 +97,18 @@ final class BrowseQuery {
 
     /** A native tag-manager action renames or deletes one tag at a time. A
      * rescan after archiving a file is not a tag edit and must keep the filter. */
-    void editTags(List<String> before, List<String> after) {
-        if (tags.isEmpty()) return;
+    record TagEdit(String old, String replacement) {}
+
+    TagEdit editTags(List<String> before, List<String> after) {
         for (int i = 0; i < before.size(); i++) {
             String label = before.get(i);
-            if (!tags.containsKey(label) || after.contains(label)) continue;
-            boolean included = tags.remove(label);
-            if (before.size() == after.size()) tags.put(after.get(i), included);
+            if (after.contains(label)) continue;
+            var replacement = before.size() == after.size() ? after.get(i) : null;
+            Boolean included = tags.remove(label);
+            if (replacement != null && included != null) tags.put(replacement, included);
+            return new TagEdit(label, replacement);
         }
+        return null;
     }
 
     void block(String block, Range range) {
