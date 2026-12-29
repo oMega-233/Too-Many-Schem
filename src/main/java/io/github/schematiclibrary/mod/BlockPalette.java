@@ -44,6 +44,7 @@ public final class BlockPalette extends Table {
         table(Styles.black6, bar -> {
             String[] labels = {Planets.serpulo.localizedName, Planets.erekir.localizedName, lib.t("All", "全部")};
             String[] names = {"planet-serpulo", "planet-erekir", "planet-all"};
+            bar.image().color(Pal.gray).width(divider).growY();
             for (int i = 0; i < tabs.length; i++) {
                 int choice = i;
                 var tab = tabs[i] = bar.button(labels[i], Styles.flatTogglet, () -> selectPlanet.get(choice))
@@ -51,6 +52,7 @@ public final class BlockPalette extends Table {
                 tab.getLabelCell().minWidth(0);
                 tab.getLabel().setEllipsis(true);
             }
+            bar.image().color(Pal.gray).width(divider).growY();
         }).width(panelWidth).row();
         image().color(Pal.gray).height(divider).growX().touchable(Touchable.enabled).row();
         // Mask the match HUD directly behind these cells, even when its category differs.

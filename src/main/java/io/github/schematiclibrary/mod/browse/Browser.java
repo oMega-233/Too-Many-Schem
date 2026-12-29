@@ -35,6 +35,7 @@ import mindustry.Vars;
 import mindustry.game.EventType;
 import mindustry.gen.Icon;
 import mindustry.gen.Tex;
+import mindustry.graphics.Pal;
 import mindustry.input.Binding;
 import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
@@ -461,10 +462,12 @@ public final class Browser {
             batchMenu = new Table(Styles.black9);
             batchMenu.name = "batch-menu";
             batchMenu.table(row -> {
-                row.check("", null).name("batch-select-all").checked(b -> batch.count() == batch.size())
-                    .size(40).get().clicked(() -> batch.all(batch.count() != batch.size()));
-                row.label(() -> lib.t("Selected  ", "已选  ") + batch.count() + " / " + batch.size())
-                    .name("batch-count").growX();
+                row.label(() -> lib.t("Selected ", "已选 ") + batch.count() + "/" + batch.size())
+                    .name("batch-count").padLeft(10).fontScale(.85f).growX();
+                row.button(button -> button.label(() -> batch.count() == batch.size()
+                    ? lib.t("Deselect all", "全不选") : lib.t("Select all", "全选")).fontScale(.85f).color(Pal.accent),
+                    Styles.flatt, () -> batch.all(batch.count() != batch.size()))
+                    .name("batch-select-all").width(116).height(40).disabled(button -> batch.size() == 0);
             }).growX().row();
             for (var action : BatchDialog.Action.values()) {
                 batchMenu.button(action.title(lib), action.icon(), Styles.flatt, 24, () -> {

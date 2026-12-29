@@ -30,7 +30,8 @@ import mindustry.world.Block;
 
 final class BlockPicker extends Table {
     static final int chipHeight = 40;
-    private static final int headerPadding = 8;
+    // Clear the bevel of buttonEdge2 even when the first selected icon is square.
+    private static final int headerInset = 10, headerPadding = headerInset + BlockPalette.divider;
     private final Library lib;
     private final BrowseQuery query;
     private final List<BrowseEntry> rows;
@@ -80,10 +81,10 @@ final class BlockPicker extends Table {
         // scroll above it, so a drag never moves the slider under the pointer.
         editor = removal ? null : new RangePanel(lib, this::select, this::removeFilter);
         var header = new Table(Tex.buttonEdge2);
-        header.margin(BlockPalette.divider);
+        header.margin(headerInset).marginBottom(BlockPalette.divider);
         header.pane(Styles.smallPane, selected.left()).scrollX(false).growX().minHeight(0).row();
         if (editor != null) {
-            header.add(editor).name("block-range").height(RangePanel.panelHeight).growX().padLeft(4).padRight(4);
+            header.add(editor).name("block-range").height(RangePanel.panelHeight).growX();
         }
         update(() -> {
             if (editor == null) header.visible = !query.blocks.isEmpty();

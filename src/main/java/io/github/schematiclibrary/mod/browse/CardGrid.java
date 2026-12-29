@@ -12,6 +12,7 @@ import arc.scene.event.InputListener;
 import arc.scene.ui.Button;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.TextField;
+import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Stack;
 import arc.scene.ui.layout.Table;
@@ -38,8 +39,8 @@ import mindustry.ui.dialogs.SchematicsDialog.SchematicImage;
 
 /** Keep the native card hierarchy and bind only rows inside or adjacent to the viewport. */
 final class CardGrid extends WidgetGroup {
-    private static final int cardWidth = 200, actionHeight = 50, cardHeight = cardWidth + actionHeight, padding = 4;
-    private static final int columnWidth = cardWidth + 2 * padding, rowHeight = cardHeight + 2 * padding;
+    private static final int cardWidth = 200, actionHeight = 50, padding = 4;
+    private static final int columnWidth = cardWidth + 2 * padding;
 
     /** Bind one row above and below the visible rows, even after shrinking the result set. */
     record Window(int first, int end) {
@@ -58,6 +59,7 @@ final class CardGrid extends WidgetGroup {
     private List<BrowseEntry> results = List.of();
     private Window bound;
     private int columns = 1, selected;
+    private boolean navigating;
     private TextField search;
     private BatchSelection selection;
 
@@ -96,13 +98,20 @@ final class CardGrid extends WidgetGroup {
         });
     }
 
+    private float rowHeight() {
+        return Scl.scl(columnWidth + (selection == null ? actionHeight : 0));
+    }
+
     void selecting(BatchSelection next) {
         if (selection == next) return;
+        float topRow = pane.getScrollY() / rowHeight();
         selection = next;
-        for (var card : visible.values()) {
-            card.controls.clearChildren();
-            card.actions(card.controls);
-        }
+        for (var card : visible.values()) card.updateMode();
+        bound = null;
+        invalidateHierarchy();
+        pane.validate();
+        pane.setScrollY(topRow * rowHeight());
+        pane.updateVisualScroll();
     }
 
     /** Capture the stroke before a card can place the schematic or open a dialog. */
@@ -114,6 +123,8 @@ final class CardGrid extends WidgetGroup {
             if (selection == null || button != KeyCode.mouseLeft) return false;
             for (var card : visible.values()) {
                 if (x < card.x || x > card.x + card.getWidth() || y < card.y || y > card.y + card.getHeight()) continue;
+                navigating = false;
+                selected = card.index;
                 checked = !selection.checked(card.entry);
                 selection.set(card.entry, checked);
                 lastX = x;
@@ -145,7 +156,7 @@ final class CardGrid extends WidgetGroup {
         if (results.isEmpty() || modified()) return;
         search = field;
         requestKeyboard();
-        int firstRow = (int)(pane.getVisualScrollY() / Scl.scl(rowHeight));
+        int firstRow = (int)(pane.getVisualScrollY() / rowHeight());
         select(Math.clamp(firstRow * columns, 0, results.size() - 1));
     }
 
@@ -163,8 +174,9 @@ final class CardGrid extends WidgetGroup {
     }
 
     private void select(int index) {
+        navigating = true;
         selected = index;
-        float row = Scl.scl(rowHeight), top = index / columns * row;
+        float row = rowHeight(), top = index / columns * row;
         pane.scrollTo(0, getHeight() - top - row, 0, row);
         pane.updateVisualScroll();
     }
@@ -182,7 +194,7 @@ final class CardGrid extends WidgetGroup {
 
     @Override
     public float getPrefHeight() {
-        return Math.ceilDiv(results.size(), columns) * Scl.scl(rowHeight);
+        return Math.ceilDiv(results.size(), columns) * rowHeight();
     }
 
     boolean set(List<BrowseEntry> results) {
@@ -226,7 +238,7 @@ final class CardGrid extends WidgetGroup {
             columns = cols;
             invalidateHierarchy();
         }
-        float row = Scl.scl(rowHeight);
+        float row = rowHeight();
         var window = Window.around(results.size(), columns, (int)(pane.getVisualScrollY() / row),
             (int)Math.ceil(pane.getHeight() / row) + 1);
         if (window.equals(bound)) return;
@@ -240,7 +252,7 @@ final class CardGrid extends WidgetGroup {
                 addChild(card);
             } else if (card.index != i) {
                 card.index = i;
-                if (selection != null) card.controls.getChildren().first().name = "batch-check-" + i;
+                if (selection != null) card.name = "batch-card-" + i;
             }
         }
         visible.values().removeIf(card -> {
@@ -257,9 +269,10 @@ final class CardGrid extends WidgetGroup {
     public void layout() {
         int cols = columns;
         float x = (width - Math.min(cols, results.size()) * Scl.scl(columnWidth)) / 2;
+        float row = rowHeight();
         for (var card : visible.values()) card.setBounds(
-            x + Scl.scl(card.index % cols * columnWidth + padding), height - Scl.scl((card.index / cols + 1) * rowHeight - padding),
-            Scl.scl(cardWidth), Scl.scl(cardHeight));
+            x + Scl.scl(card.index % cols * columnWidth + padding), height - (card.index / cols + 1) * row + Scl.scl(padding),
+            Scl.scl(cardWidth), row - Scl.scl(2 * padding));
     }
 
     void submit() {
@@ -313,7 +326,7 @@ final class CardGrid extends WidgetGroup {
     private final class Card extends Button {
         final BrowseEntry entry;
         final Schematic imageSource;
-        final Table controls;
+        final Cell<Table> controls;
         int index;
 
         Card(int index) {
@@ -324,7 +337,8 @@ final class CardGrid extends WidgetGroup {
             getStyle().up = Tex.pane;
             top();
             margin(0);
-            controls = table(this::actions).growX().height(actionHeight).get();
+            controls = table().growX();
+            updateMode();
             row();
             Stack preview = new Stack();
             if (imageSource != null) {
@@ -349,14 +363,39 @@ final class CardGrid extends WidgetGroup {
             });
         }
 
+        void updateMode() {
+            boolean batch = selection != null;
+            name = batch ? "batch-card-" + index : null;
+            controls.height(batch ? 0 : actionHeight);
+            Table bar = controls.get();
+            bar.visible = !batch;
+            if (!batch && bar.getChildren().isEmpty()) actions(bar);
+            invalidateHierarchy();
+        }
+
         @Override public void draw() {
             super.draw();
-            if (selection != null && !selection.checked(entry)) {
-                Draw.color(Color.black, .42f * parentAlpha);
-                Fill.crect(x, y, width, height - Scl.scl(actionHeight));
+            boolean focused = navigating && CardGrid.this.hasKeyboard() && selected == index;
+            if (selection != null) {
+                boolean checked = selection.checked(entry);
+                if (!checked) {
+                    Draw.color(Color.black, .25f * parentAlpha);
+                    Fill.crect(x, y, width, height);
+                }
+                // SchematicImage normally uses gold for hover. In batch mode
+                // gold belongs exclusively to the selection, including on hover.
+                Color border = checked ? Pal.accent : isOver() ? Pal.lightishGray : Pal.gray;
+                Draw.color(border, parentAlpha);
+                Lines.stroke(Scl.scl(4));
+                Lines.rect(x, y, width, height);
+                if (focused) {
+                    float inset = Scl.scl(4);
+                    Draw.color(Color.white, parentAlpha);
+                    Lines.stroke(Scl.scl(2));
+                    Lines.rect(x + inset, y + inset, width - 2 * inset, height - 2 * inset);
+                }
                 Draw.reset();
-            }
-            if (CardGrid.this.hasKeyboard() && selected == index || imageSource == null && isOver()) {
+            } else if (focused || imageSource == null && isOver()) {
                 Draw.color(Pal.accent, parentAlpha);
                 Lines.stroke(Scl.scl(2));
                 Lines.rect(x, y, width, height);
@@ -404,10 +443,6 @@ final class CardGrid extends WidgetGroup {
         }
 
         private void actions(Table buttons) {
-            if (selection != null) {
-                buttons.left().check("", null).name("batch-check-" + index).size(44).checked(b -> selection.checked(entry));
-                return;
-            }
             Schematic s = entry.nativeRow;
             boolean local = entry.input != null && lib.writable(entry.input);
             buttons.left();
