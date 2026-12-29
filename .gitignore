@@ -1,0 +1,12 @@
+.gradle/
+build/
+out/
+.idea/
+.vscode/
+*.iml
+*.log
+*.msch
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+.env
+.DS_Store

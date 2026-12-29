@@ -1,0 +1,549 @@
+package io.github.schematiclibrary.mod.manage;
+
+import arc.Core;
+import arc.input.KeyCode;
+import arc.scene.event.Touchable;
+import arc.scene.ui.layout.Scl;
+import arc.scene.ui.layout.Table;
+import io.github.schematiclibrary.compare.ProjectionBuilder;
+import io.github.schematiclibrary.files.ArchiveMode;
+import io.github.schematiclibrary.files.ImportHistory.PartialWrite;
+import io.github.schematiclibrary.files.MergeTargetException;
+import io.github.schematiclibrary.files.LibraryFilesStore.Change;
+import io.github.schematiclibrary.mod.Dialogs;
+import io.github.schematiclibrary.mod.Library;
+import io.github.schematiclibrary.mod.manage.ReviewSession.Job;
+import io.github.schematiclibrary.mod.manage.ReviewSession.Report;
+import io.github.schematiclibrary.mod.manage.ReviewSession.Source;
+import io.github.schematiclibrary.schematic.SchematicInput;
+import mindustry.Vars;
+import mindustry.gen.Icon;
+import mindustry.graphics.Pal;
+import mindustry.ui.Bar;
+import mindustry.ui.Styles;
+import mindustry.ui.dialogs.BaseDialog;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.function.Consumer;
+
+import static io.github.schematiclibrary.mod.manage.Management.literal;
+
+/** One dialog owns its roots, cancellation token, comparison report and any uncommitted choices. */
+final class ReviewDialog extends BaseDialog {
+    enum Mode {
+        DUPLICATES, MERGE, CLIPBOARD, MERGE_CLIPBOARD;
+
+        Mode pasteMode() { return this == MERGE ? MERGE_CLIPBOARD : CLIPBOARD; }
+        boolean persistentUndo() { return this == DUPLICATES; }
+        boolean canWrite(Report report) { return this != MERGE_CLIPBOARD && report != null && report.complete(); }
+    }
+
+    private final Library lib;
+    private final ReviewSession session;
+    private final ReviewPanel panel;
+    private final MergeReview merge;
+    private final SchematicInput clipboard;
+    private final Mode mode;
+    private final Table rules = new Table(), limit = new Table();
+    private boolean targetChanged;
+    private Source target, incoming;
+    private Profile profile = Profile.load();
+    private Report report;
+    private Job job;
+    private String message = "";
+    private boolean writing, hasExact;
+
+    static void open(Library lib, Mode mode) {
+        var dialog = new ReviewDialog(lib, Management.target(lib), null, mode, ignored -> {});
+        dialog.show();
+        if (mode == Mode.MERGE) dialog.changeFolder(false);
+    }
+
+    static void paste(Library lib, Source target, Mode mode, Consumer<Boolean> closed) {
+        String text = Core.app.getClipboardText();
+        if (text == null || text.isBlank()) {
+            Vars.ui.showInfo(lib.t("The clipboard is empty.", "剪贴板为空。"));
+            return;
+        }
+        var pending = new BaseDialog(lib.t("Reading clipboard…", "正在读取剪贴板…"));
+        pending.setFillParent(false);
+        pending.addCloseButton();
+        pending.show();
+        lib.async(() -> SchematicInput.readBase64(text), input -> {
+            if (!pending.isShown()) return;
+            pending.hide();
+            clipboard(lib, target, input, mode, closed);
+        }, error -> {
+            if (pending.isShown()) {
+                pending.hide();
+                lib.error(error);
+            }
+        });
+    }
+
+    static void clipboard(Library lib, Source target, SchematicInput input, Mode mode,
+                          Consumer<Boolean> closed) {
+        if (!input.structurallyReadable()) {
+            Vars.ui.showInfo(lib.t("Invalid schematic on clipboard", "剪贴板中的蓝图无效") + "\n" +
+                literal(input.issues().getFirst().detail()));
+            return;
+        }
+        new ReviewDialog(lib, target, input, mode, closed).show();
+    }
+
+    private ReviewDialog(Library lib, Source target, SchematicInput clipboard, Mode mode,
+                         Consumer<Boolean> closed) {
+        super(mode == Mode.MERGE ? lib.t("Merge libraries", "合并蓝图库") :
+            clipboard == null ? lib.t("Find duplicates", "蓝图查重") : lib.t("Compare clipboard", "剪贴板比较"));
+        this.lib = lib;
+        this.target = target;
+        this.clipboard = clipboard;
+        this.mode = mode;
+        boolean merging = mode == Mode.MERGE;
+        session = lib.reviews();
+        merge = merging ? new MergeReview(lib, this::showResults) : null;
+        Table tasks = new Table(), right = new Table();
+        profile.controls(rules, limit, lib, this::changeProfile);
+        for (var group : List.of(rules, limit)) {
+            group.touchable(() -> rulesLocked() ? Touchable.disabled : Touchable.childrenOnly);
+            group.update(() -> group.color.a = rulesLocked() ? .55f : 1f);
+        }
+        tasks.add(limit).growX().padBottom(4).row();
+        tasks.table(row -> {
+            row.button(lib.t("Compare", "开始查重"), this::compare).height(40).padRight(4).growX().name("run-comparison")
+                .disabled(b -> rulesLocked() || job != null || merging && incoming == null);
+            if (clipboard == null) {
+                row.button(lib.t("Clipboard", "剪贴板"), Icon.paste, 18f, this::paste)
+                    .height(40).growX().name("compare-clipboard").disabled(b -> writing || job != null);
+            }
+        }).growX();
+        right.marginLeft(6).marginRight(4);
+        right.table(this::header).growX().row();
+        if (clipboard == null) right.table(this::archiveControls).growX().padTop(7).row();
+        panel = new ReviewPanel(lib, this::actions, merge, rules, tasks, right);
+        panel.touchable(() -> writing ? Touchable.disabled : Touchable.childrenOnly);
+        panel.progress.visible(() -> job != null);
+        panel.progress.label(this::stage).color(Pal.accent).padBottom(10).colspan(2).row();
+        var bar = new Bar(this::count, () -> Pal.accent, () -> job == null ? 0f : job.progress.fraction());
+        panel.progress.add(bar).name("compare-progress").height(32).minWidth(0).maxWidth(480).growX().padLeft(30);
+        panel.progress.button(Icon.cancel, Styles.cleari, this::cancel).size(42).padLeft(6).padRight(30).name("cancel-comparison");
+        cont.add(panel).grow().row();
+        cont.table(status -> {
+            status.label(() -> writing ? lib.t("Writing files…", "正在写入文件…") : job == null ? message : "")
+                .minWidth(0).growX().wrap();
+            status.button(Icon.warning, Styles.cleari, this::issues).size(34).tooltip(lib.t("Read issues", "读取问题"))
+                .visible(() -> report != null && !report.issues().isEmpty());
+        }).growX().padLeft(8).padRight(8).row();
+        keyDown(key -> {
+            if ((key == KeyCode.escape || key == KeyCode.back) && Dialogs.top() == this) leave();
+        });
+        buttons.defaults().size(156, 46);
+        buttons.button("@back", Icon.left, this::leave).name("review-back").disabled(b -> writing);
+        if (mode == Mode.DUPLICATES) {
+            HistoryDialog.undoButton(lib, buttons, this::undo).disabled(b -> writing || job != null || lib.nextUndo() == null);
+        } else if (merging) {
+            merge.undoButton(buttons, this::undo).width(184).disabled(b -> !canWrite() || !merge.dirty());
+            buttons.button(lib.t("Additions", "新增清单"), () -> merge.showAdditions(target.root(), canWrite()))
+                .disabled(b -> report == null || writing);
+            buttons.button(lib.t("Merge", "执行合并"), Icon.download, this::commit)
+                .name("commit-merge").disabled(b -> !canWrite() || !merge.canCommit());
+        } else if (mode == Mode.CLIPBOARD) {
+            buttons.button(lib.t("Save copy", "保存副本"), Icon.save, this::save).disabled(b -> !canWrite());
+        }
+        ReviewPanel.compact(cont);
+        ReviewPanel.compact(buttons);
+        Dialogs.shortcuts(this, clipboard == null ? this::undo : null, clipboard == null ? this::paste : null,
+            key -> !writing && job == null && panel.navigate(key));
+        shown(this::compare);
+        hidden(() -> {
+            cancel();
+            job = null;
+            panel.dispose();
+            closed.accept(targetChanged);
+        });
+    }
+
+    private void leave() {
+        if (writing) return;
+        if (merge != null && merge.dirty()) {
+            Vars.ui.showConfirm(lib.t("Discard merge choices?", "放弃合并选择？"),
+                lib.t("Leave without merging? Your choices will be lost.", "退出后将丢弃已做出的选择，不会执行合并。"),
+                this::hide);
+        } else hide();
+    }
+
+    private void header(Table header) {
+        header.table(roots -> {
+            roots.table(t -> folder(t, true)).growX().row();
+            if (merge != null) roots.table(t -> folder(t, false)).growX().padTop(4);
+        }).growX().padRight(6);
+        if (mode == Mode.DUPLICATES) {
+            header.button(Icon.book, () -> new TargetBrowser(lib, report.target(), this::returned).show())
+                .name("browse-target").size(44f).padRight(4).disabled(b -> locked() || report == null || job != null)
+                .tooltip(lib.t("Browse target library", "浏览目标库"));
+        }
+        if (clipboard == null) {
+            header.button(Icon.refresh, this::reload).size(44f).disabled(b -> locked())
+                .tooltip(lib.t("Refresh files", "刷新文件"));
+        }
+    }
+
+    private void archiveControls(Table row) {
+        row.add(lib.t("Archive", "归档")).color(Pal.accent).padRight(8);
+        row.table(options -> {
+            for (var method : ArchiveMode.values()) {
+                boolean suffix = method == ArchiveMode.APPEND_ARCHIVED_EXTENSION;
+                options.button(suffix ? lib.t(".archived", "追加 .archived") : lib.t("_archive/", "移至 _archive"),
+                    Styles.flatTogglet, () -> lib.archiveMode(method))
+                    .name(suffix ? "archive-suffix" : "archive-folder").checked(b -> lib.archiveMode() == method)
+                    .height(38).growX().padRight(3).disabled(b -> writing)
+                    .tooltip(suffix ? lib.t("Append .archived to the file name", "在原文件名后追加 .archived 后缀")
+                        : lib.t("Move into the sibling _archive folder", "移至蓝图库旁的 _archive 文件夹"))
+                    .get().margin(1);
+            }
+        }).growX().maxWidth(330).left().padRight(6);
+        if (merge != null) {
+            row.button(lib.t("Keep exact originals", "完全重复组全留库内"), merge::keepExactOriginals)
+                .height(40).width(216).name("keep-all-original").disabled(b -> !canWrite() || !hasExact)
+                .tooltip(lib.t("Exclude pending exact matches from additions, including hidden results. Undo as one choice.",
+                    "从新增清单排除所有未决的完全重复项，包含筛选隐藏项。可一次撤销。")).get().margin(4);
+        } else {
+            row.button(lib.t("Keep right for exact", "完全重复组全留右图"), this::bulk)
+                .height(40).width(216).name("keep-all-right").disabled(b -> !canWrite() || !hasExact)
+                .tooltip(lib.t("All exact groups, including filtered results. Excludes near matches.",
+                    "处理所有完全重复组，包含已筛选隐藏的结果，不处理近似候选。")).get().margin(4);
+        }
+    }
+
+    private boolean rulesLocked() {
+        return mode == Mode.MERGE_CLIPBOARD || writing;
+    }
+
+    private void changeProfile(Profile next) {
+        if (next.equals(profile)) return;
+        profile = next;
+        profile.save();
+        panel.results.reset();
+        compare();
+    }
+
+    private void folder(Table row, boolean original) {
+        String name = original ? lib.t("Target", "目标库") : lib.t("Incoming", "传入库");
+        if (mode != Mode.MERGE_CLIPBOARD) {
+            row.button(name, Icon.folder, 20f, () -> changeFolder(original)).height(38)
+                .width(136).disabled(b -> locked());
+        } else row.add(name);
+        ReviewPanel.rootLabel(row, () -> original ? target.root() : incoming == null ? null : incoming.root(),
+            lib.t("Choose a folder", "请选择文件夹")).padLeft(10f);
+    }
+
+    private void changeFolder(boolean original) {
+        Path initial = original ? target.root() : incoming == null ? target.root().getParent() : incoming.root();
+        new FolderDialog(lib, original ? lib.t("Target library", "目标蓝图库") : lib.t("Incoming library", "传入蓝图库"),
+            initial == null ? target.root() : initial, directory -> {
+                if (original) {
+                    target = Management.select(directory);
+                    targetChanged = true;
+                } else incoming = new Source(directory);
+                panel.results.reset();
+                compare();
+            }).show();
+    }
+
+    private boolean locked() { return writing || merge != null && merge.dirty(); }
+    private boolean canWrite() { return !writing && mode.canWrite(report); }
+
+    private void paste() {
+        if (!writing && job == null) paste(lib, target, mode.pasteMode(), this::returned);
+    }
+
+    private void changed() {
+        returned(true);
+    }
+
+    /** A nested clipboard comparison can change the rules without writing a file. */
+    private void returned(boolean refreshTarget) {
+        if (!isShown()) return;
+        var saved = Profile.load();
+        if (!saved.equals(profile)) {
+            profile = saved;
+            rules.clearChildren();
+            limit.clearChildren();
+            profile.controls(rules, limit, lib, this::changeProfile);
+            ReviewPanel.compact(rules);
+            ReviewPanel.compact(limit);
+            panel.results.reset();
+        } else if (!refreshTarget) return;
+        if (refreshTarget) {
+            var next = Management.target(lib);
+            if (!next.root().equals(target.root())) panel.results.reset();
+            target = next.root().equals(lib.root()) ? Management.current(lib) : next;
+        }
+        compare();
+    }
+
+    private void reload() {
+        target = new Source(target.root());
+        if (incoming != null) incoming = new Source(incoming.root());
+        compare();
+    }
+
+    private void cancel() {
+        if (job != null) job.cancelled = true;
+    }
+
+    private void compare() {
+        cancel();
+        report = null;
+        panel.loading();
+        if (merge != null) {
+            if (incoming == null) {
+                message = lib.t("Choose the incoming library.", "请选择传入蓝图库。");
+                return;
+            }
+        }
+        Job request = job = new Job();
+        if (target.root().equals(lib.root()) && target.files() == null) {
+            lib.refresh(() -> {
+                if (job != request || !isShown()) return;
+                if (request.cancelled) {
+                    failed(request, new CancellationException());
+                    return;
+                }
+                target = Management.current(lib);
+                submit(request);
+            }, failure -> failed(request, failure));
+        } else submit(request);
+    }
+
+    private void submit(Job request) {
+        var original = target;
+        var added = incoming;
+        var rules = profile;
+        lib.async(() -> session.run(request, original, added, clipboard, rules.rules(), rules.allowance()), result -> {
+            if (!isShown() || job != request) return;
+            if (request.cancelled && result.complete()) {
+                failed(request, new CancellationException());
+                return;
+            }
+            job = null;
+            report = result;
+            if (result.complete()) {
+                target = result.target();
+                incoming = result.incoming();
+            }
+            if (merge != null && merge.load(result.plan(), result.complete())) {
+                Vars.ui.showInfoFade(lib.t("Matches changed. Review affected replacements again.",
+                    "匹配范围已改变，相关替换已取消，请重新核对。"));
+            }
+            showResults();
+        }, failure -> failed(request, failure));
+    }
+
+    private void failed(Job request, Throwable error) {
+        if (!isShown() || job != request) return;
+        job = null;
+        if (error instanceof CancellationException) message = lib.t("Cancelled", "已取消");
+        else {
+            message = literal(error.getMessage());
+            lib.error(error);
+        }
+    }
+
+    private String stage() {
+        if (job == null) return "";
+        if (job.cancelled) return lib.t("Cancelling…", "正在取消…");
+        return switch (job.progress.stage()) {
+            case SCANNING -> lib.t("Scanning files…", "扫描文件…");
+            case READING -> lib.t("Reading schematics", "读取蓝图");
+            case IDENTITY -> lib.t("Checking identical files", "核对相同蓝图");
+            case PREPARING -> lib.t("Preparing schematics", "准备比较");
+            case EXACT -> lib.t("Comparing exact matches", "比较完全重复组");
+            case NEAR -> lib.t("Comparing near matches", "比较近似候选");
+            case RESULTS -> lib.t("Collecting results…", "整理结果…");
+        };
+    }
+
+    private String count() {
+        if (job == null) return "";
+        var p = job.progress;
+        return p.total() == 0 ? "" : Math.round(100 * p.fraction()) + "%    " + p.completed() + " / " + p.total();
+    }
+
+    private void showResults() {
+        var rows = merge == null ? report.rows() : merge.pending();
+        panel.replace(rows);
+        long empty = report.issues().stream().filter(i -> i.status() == ProjectionBuilder.Status.EMPTY).count();
+        long failed = report.issues().stream().filter(i -> !i.input().structurallyReadable()).count();
+        long unsupported = report.issues().size() - empty - failed;
+        long exact = rows.stream().filter(row -> row.extra() == 0 && !row.right().isEmpty()).count();
+        hasExact = exact > 0;
+        long near = report.rows().stream().filter(row -> row.extra() > 0).count();
+        message = (report.complete() ? "" : "[accent]" + lib.t("Partial results", "部分结果") + "[]   ")
+            + (clipboard != null && exact == 0 && near == 0 && report.complete() &&
+                report.issues().stream().noneMatch(i -> i.input() == clipboard)
+                ? lib.t("No matches for the clipboard", "没有匹配剪贴板蓝图的候选")
+                : merge == null ? lib.t("Exact", "完全匹配") + " " + exact + "   " + lib.t("Near", "近似") + " " + near
+                : merge.summary())
+            + "    " + lib.t("Unreadable", "不可读") + " " + failed
+            + "   " + lib.t("Unsupported", "无法比较") + " " + unsupported
+            + "   " + lib.t("Empty", "空投影") + " " + empty;
+    }
+
+    private void issues() {
+        var dialog = new BaseDialog(lib.t("Read issues", "读取问题"));
+        dialog.setFillParent(false);
+        float width = Math.min(720, Core.scene.getWidth()/Scl.scl()-64);
+        float height = Math.min(500, Core.scene.getHeight()/Scl.scl()-160);
+        dialog.cont.pane(t -> {
+            t.top();
+            for (var issue : report.issues()) {
+                var input = issue.input();
+                var path = input.source().map(Object::toString).orElse(lib.t("Clipboard", "剪贴板"));
+                t.add("[accent]" + literal(path) + "[]").wrap().growX().pad(6f).row();
+                if (issue.status() == ProjectionBuilder.Status.EMPTY) {
+                    t.add(lib.t("No participating buildings.", "没有参与比较的方块。")).growX().row();
+                }
+                for (var detail : issue.details()) {
+                    t.add(literal(detail.code() + "  " + detail.detail())).wrap().growX().row();
+                }
+            }
+        }).scrollX(false).width(width).maxHeight(height).pad(8);
+        dialog.addCloseButton();
+        dialog.show();
+    }
+
+    private void actions(Table actions, boolean first) {
+        if (clipboard != null) return;
+        if (merge != null) {
+            var file = panel.results.side(false).file();
+            actions.button(first ? lib.t("Keep old", "保留原库") : lib.t("Keep new", "保留传入"),
+                () -> merge.keep(file, !first)).disabled(b -> !canWrite()).growX().height(46f);
+        } else {
+            var file = panel.results.side(first).file();
+            actions.button(first ? lib.t("Archive left", "归档左图") : lib.t("Archive right", "归档右图"),
+                Icon.trash, () -> archive(List.of(file)))
+                .disabled(b -> !canWrite()).growX().height(46f);
+        }
+    }
+
+    private void undo() {
+        if (writing || job != null) return;
+        if (mode.persistentUndo()) {
+            writing = true;
+            Runnable settled = () -> {
+                writing = false;
+                changed();
+            };
+            HistoryDialog.undo(lib, settled, settled);
+        } else if (mode == Mode.MERGE && canWrite()) merge.undo();
+    }
+
+    private void archive(List<SchematicInput> files) {
+        var mode = lib.archiveMode();
+        var root = target.root();
+        write(store -> store.archive(files, root, mode), () -> {
+            if (!isShown()) return;
+            // Retain immutable revisions and their projections when archiving from external folders.
+            var removed = Set.copyOf(files);
+            target = root.equals(lib.root()) ? Management.current(lib)
+                : new Source(root, target.files().stream().filter(file -> !removed.contains(file)).toList());
+            compare();
+            Vars.ui.showInfoFade(lib.t("Archived. Ctrl+Z to undo.", "已归档，按 Ctrl+Z 撤销。"));
+        });
+    }
+
+    private void bulk() {
+        if (!canWrite()) return;
+        var active = panel.results.current();
+        var files = report.archiveExceptRight(active, panel.results.right());
+        if (files.isEmpty()) {
+            Vars.ui.showInfo(lib.t("No exact groups.", "没有完全匹配组。"));
+            return;
+        }
+        var groups = report.rows().stream().filter(ReviewSession.Row::group).count();
+        String scope = active != null && active.group()
+            ? lib.t("Keep the second in every other group. Keep this file on the right",
+                "其余组保留第二张。当前组保留右侧文件") + "\n" + relative(panel.results.side(false).file())
+            : lib.t("Keep the second member of every exact group. No exact group is selected.",
+                "未选中完全匹配组。每个完全匹配组均保留第二张。");
+        if (active != null && active.extra() > 0) {
+            for (var side : List.of(panel.results.side(true), panel.results.side(false))) {
+                if (files.contains(side.file())) scope += "\n[accent]" + lib.t("Shown here and scheduled for archive",
+                    "当前近似对比中将归档的文件") + "[]  " + relative(side.file());
+            }
+        }
+        Vars.ui.showConfirm(lib.t("Keep one per exact group?", "每个完全匹配组保留一张？"),
+            scope + "\n" + lib.t("Includes skipped and filtered-out groups.", "包含已跳过及筛选隐藏的组。")
+                + "\n" + lib.t("Keep", "保留") + " " + groups + "   " + lib.t("Archive", "归档") + " " + files.size(),
+            () -> archive(files));
+    }
+
+    private String relative(SchematicInput file) {
+        return literal(target.root().relativize(file.source().orElseThrow()));
+    }
+
+    private void commit() {
+        Path root = target.root();
+        var mode = lib.archiveMode();
+        merge.confirm(root.toString(), plan -> write(store -> store.merge(plan, root, mode), () -> {
+            Vars.ui.showInfoFade(lib.t("Merge complete", "合并完成"));
+            if (isShown()) hide();
+        }));
+    }
+
+    private void save() {
+        Path root = target.root();
+        var initial = clipboard.schematic().orElseThrow().tags.getOrDefault("name", "schematic");
+        Vars.ui.showTextInput(lib.t("Save copy", "保存副本"), literal(root), 128, initial, name ->
+            write(store -> store.save(clipboard, root, name), () -> {
+                Vars.ui.showInfoFade(lib.t("Saved", "已保存"));
+                targetChanged = true;
+                if (isShown()) hide();
+            }));
+    }
+
+    private void write(Library.StoreTask<Change> command, Runnable done) {
+        if (!canWrite()) return;
+        writing = true;
+        lib.write(command, () -> {
+            writing = false;
+            done.run();
+        }, failure -> {
+            writing = false;
+            if (failure instanceof PartialWrite progress) showPartial(progress);
+            else lib.error(failure);
+            if (failure instanceof MergeTargetException) return;
+            // A failed publication may have changed both pending conflicts and additions.
+            if (merge != null) {
+                merge.clear();
+                incoming = new Source(incoming.root());
+                Vars.ui.showInfoFade(lib.t("Merge stopped. Reloading both libraries for review.",
+                    "合并已停止。正在重新读取两侧蓝图库，请核对结果。"));
+            }
+            changed();
+        });
+    }
+
+    private void showPartial(PartialWrite progress) {
+        var dialog = new BaseDialog(lib.t("Operation stopped", "操作中断"));
+        dialog.setFillParent(false);
+        float width = Math.min(640, Core.scene.getWidth()/Scl.scl()-60);
+        dialog.cont.add(literal(progress.getMessage())).color(Pal.remove).wrap().width(width).row();
+        dialog.cont.add(lib.t("Added", "已新增") + "  " + progress.added.size() + " / " + progress.plannedAdditions
+            + "    " + lib.t("Archived", "已归档") + "  " + progress.archived.size() + " / " + progress.plannedArchives)
+            .pad(8).row();
+        dialog.cont.pane(list -> {
+            for (String path : progress.added)
+                list.add(lib.t("Added", "已新增") + "  " + literal(path)).wrap().growX().row();
+            for (String name : progress.archived)
+                list.add(lib.t("Archived", "已归档") + "  " + literal(name)).wrap().growX().row();
+        }).width(width).maxHeight(Core.scene.getHeight()/Scl.scl()-300).scrollX(false).row();
+        dialog.cont.add(lib.t("The completed changes can be undone together.", "已完成的变更可一起撤销。")).pad(6);
+        dialog.addCloseButton();
+        dialog.show();
+    }
+}

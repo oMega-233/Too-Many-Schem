@@ -1,0 +1,116 @@
+import java.security.MessageDigest
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.commons.ClassRemapper
+import org.objectweb.asm.commons.Remapper
+
+buildscript {
+    dependencies {
+        classpath files(fileTree("${gradle.gradleHomeDir}/lib") { include 'asm-*.jar' })
+    }
+}
+
+plugins { id 'java' }
+
+repositories { mavenCentral() }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+// The official headless distribution contains the client API and Arc classes.
+// Only use it on the compiler and test classpaths.
+def apiVersion = '160.9'
+def apiHash = '426719062d280a3c5cef02a203ea37d708b829873ea8055877932e10a651839d'
+def apiFile = layout.buildDirectory.file("api/mindustry-${apiVersion}.jar")
+def fetchApi = tasks.register('fetchApi') {
+    inputs.property('sha256', apiHash)
+    outputs.file(apiFile)
+    doLast {
+        if (gradle.startParameter.offline) throw new GradleException('Provide -PgameJar=/path/to/desktop.jar for an offline build.')
+        def url = "https://github.com/Anuken/Mindustry/releases/download/v${apiVersion}/server-release.jar"
+        def bytes = new URI(url).toURL().bytes
+        def hash = MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
+        if (hash != apiHash) throw new GradleException("Unexpected SHA-256 for ${url}: ${hash}")
+        apiFile.get().asFile.bytes = bytes
+    }
+}
+def api = hasProperty('gameJar') ? files(property('gameJar')) : files(fetchApi)
+dependencies {
+    compileOnly api
+    implementation('com.google.code.gson:gson:2.13.1') { transitive = false }
+    testImplementation api
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
+
+processResources {
+    from('mod.hjson')
+    from('licenses') { into 'licenses' }
+    from('LICENSE', 'THIRD_PARTY.md')
+}
+
+// Mindustry's mod class loader can see other mods. Isolate private dependencies,
+// including the two hooks shared with the standalone retry mod.
+class PrivateNames extends Remapper {
+    @Override String map(String name) {
+        if (name.startsWith('com/google/gson/') || name.startsWith('schematicsaveretry/')) {
+            return 'io/github/schematiclibrary/internal/' + name
+        }
+        return name
+    }
+}
+
+def relocated = layout.buildDirectory.dir('mod-private')
+def relocate = tasks.register('relocateMod') {
+    dependsOn classes
+    inputs.files(sourceSets.main.output.classesDirs, configurations.runtimeClasspath)
+    outputs.dir(relocated)
+    doLast {
+        def destination = relocated.get().asFile
+        project.delete(destination)
+        def trees = [sourceSets.main.output.classesDirs.asFileTree]
+        configurations.runtimeClasspath.each { trees.add(zipTree(it)) }
+        def mapper = new PrivateNames()
+        trees.each { tree ->
+            tree.matching { include '**/*.class'; exclude 'META-INF/**', 'module-info.class' }.each { src ->
+                def reader = new ClassReader(src.bytes)
+                def writer = new ClassWriter(0)
+                reader.accept(new ClassRemapper(writer, mapper), 0)
+                def out = new File(destination, mapper.map(reader.className) + '.class')
+                out.parentFile.mkdirs()
+                out.bytes = writer.toByteArray()
+            }
+        }
+    }
+}
+
+// Keep the standard jar entry point, but publish only the relocated classes.
+jar.enabled = false
+def modJar = tasks.register('modJar', Jar) {
+    group = 'distribution'
+    archiveFileName = 'schematic-library.jar'
+    dependsOn relocate
+    from relocated
+    from sourceSets.main.output.resourcesDir
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+jar.dependsOn modJar
+
+// Exercise the packaged JAR without loose classes, external Gson or java.desktop.
+sourceSets.create('smoke') {
+    compileClasspath = files(modJar, api)
+    runtimeClasspath = output + compileClasspath
+}
+tasks.register('smokeTest', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.smoke.runtimeClasspath
+    mainClass = 'io.github.schematiclibrary.probe.PackagedRuntimeProbe'
+    jvmArgs '--limit-modules', 'java.base,jdk.unsupported'
+    args System.getProperty('java.io.tmpdir')
+}
+check.dependsOn smokeTest

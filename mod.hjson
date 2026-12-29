@@ -1,0 +1,9 @@
+name: schematic-library
+displayName: Schematic Library
+version: 0.2
+minGameVersion: 160.9
+main: io.github.schematiclibrary.mod.LibraryMod
+java: true
+hidden: true
+subtitle: Desktop client • In-game schematic tools
+description: Search and edit schematics in the existing library. Review duplicates, merge folders and undo file operations from Database. Includes optional clipboard and save-name retry actions.

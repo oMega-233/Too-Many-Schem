@@ -1,0 +1,135 @@
+package io.github.schematiclibrary.mod.browse;
+
+import io.github.schematiclibrary.mod.TagControls;
+import io.github.mindustrysim.MschSchematic;
+import io.github.schematiclibrary.schematic.BlockCatalog;
+import io.github.schematiclibrary.schematic.SchematicInput;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import mindustry.game.Schematic;
+import mindustry.world.Block;
+import mindustry.world.blocks.logic.LogicBlock;
+import mindustry.world.blocks.logic.MessageBlock;
+
+/** One local revision or native-only row. Capture game data on the UI thread. */
+final class BrowseEntry {
+    final Schematic nativeRow;
+    final SchematicInput input;
+    final List<String> tags = new ArrayList<>();
+    boolean validLabels;
+    final Map<String, Integer> counts = new LinkedHashMap<>();
+    final SavedText messages = new SavedText(), code = new SavedText();
+    final String title, metadata, nameKey;
+    final boolean enumerated;
+    boolean boundsKnown;
+    int width, height;
+    private int left = Integer.MAX_VALUE, bottom = Integer.MAX_VALUE, right = Integer.MIN_VALUE, top = Integer.MIN_VALUE;
+
+    BrowseEntry(Schematic nativeRow, SchematicInput input, BlockCatalog catalog, Function<String, Block> lookup) {
+        this.nativeRow = nativeRow;
+        this.input = input;
+        var raw = input == null ? null : input.schematic().orElse(null);
+        enumerated = boundsKnown = raw != null || input == null && nativeRow != null;
+        String name = "", description = "";
+        if (raw != null) {
+            name = raw.tags.getOrDefault("name", "");
+            description = raw.tags.getOrDefault("description", "");
+            var labels = TagControls.read(raw.tags.getOrDefault("labels", "[]"));
+            validLabels = labels != null;
+            if (validLabels) tags.addAll(labels);
+            for (var tile : raw.tiles) {
+                var spec = catalog.find(tile.block).orElse(null);
+                var block = spec == null ? lookup.apply(tile.block) : null;
+                int size = spec != null ? spec.size() : block == null ? 0 : block.size;
+                record(tile.block, tile.x, tile.y, size, tile.config, block, spec == null ? null : spec.configKind());
+            }
+        } else if (nativeRow != null) {
+            // The host can synthesize the same title as an explicit name. Only the original tags distinguish them.
+            name = nativeRow.name();
+            description = nativeRow.description();
+            for (var tag : nativeRow.labels) tags.add(tag);
+            if (enumerated) {
+                for (var tile : nativeRow.tiles) {
+                    record(tile.block.name, tile.x, tile.y, tile.block.size, tile.config, tile.block, null);
+                }
+            }
+        }
+        title = nativeRow != null ? nativeRow.name() : !name.isBlank() ? name :
+            input.source().map(p -> p.getFileName().toString()).orElse("?");
+        metadata = BrowseQuery.normalize(name + "\n" + description + "\n" + String.join("\n", tags));
+        nameKey = BrowseQuery.nameKey(BrowseQuery.normalize(name));
+    }
+
+    private void record(String name, int x, int y, int size, Object config, Block block, BlockCatalog.ConfigKind kind) {
+        counts.merge(name, 1, Integer::sum);
+        if (size == 0) boundsKnown = false;
+        int x0 = x - (size - 1) / 2, y0 = y - (size - 1) / 2;
+        left = Math.min(left, x0);
+        bottom = Math.min(bottom, y0);
+        right = Math.max(right, x0 + size);
+        top = Math.max(top, y0 + size);
+        width = right - left;
+        height = top - bottom;
+        if (config instanceof String text && (kind == BlockCatalog.ConfigKind.TEXT || block instanceof MessageBlock)) {
+            messages.values.add(text);
+        } else if (config instanceof byte[] bytes && (kind == BlockCatalog.ConfigKind.LOGIC_PROGRAM || block instanceof LogicBlock)) {
+            code.values.add(input == null ? bytes.clone() : bytes);
+        }
+    }
+
+    /** The display interpreter needs building geometry, processor programs and switch states.
+     * Detach only those values for visible native cards, without a host write/read round trip. */
+    MschSchematic nativeDisplay() {
+        if (!counts.containsKey("logic-display") && !counts.containsKey("large-logic-display")
+            && !counts.containsKey("tile-logic-display")) return null;
+        var tiles = new ArrayList<MschSchematic.Tile>(nativeRow.tiles.size);
+        for (var tile : nativeRow.tiles) {
+            Object config = null;
+            if (tile.config instanceof byte[] program && tile.block.name.endsWith("-processor")) config = program.clone();
+            else if (tile.config instanceof Boolean state) config = state;
+            tiles.add(MschSchematic.tile(tile.block.name, tile.x, tile.y, config,
+                config instanceof byte[] ? 14 : config == null ? 0 : 10, tile.rotation));
+        }
+        try {
+            return MschSchematic.create(nativeRow.width, nativeRow.height, Map.of(), tiles);
+        } catch (IOException invalidLayout) {
+            return null;
+        }
+    }
+
+    boolean contains(String block, BrowseQuery.Range range) {
+        return enumerated && range.contains(counts.getOrDefault(block, 0));
+    }
+
+    /** The worker reads only frozen configs. Publish the result on the client thread. */
+    static final class SavedText {
+        final List<Object> values = new ArrayList<>();
+        private Extraction result;
+
+        boolean pending() { return !values.isEmpty() && result == null; }
+        boolean failed() { return result != null && result.failed(); }
+        boolean matches(String text) { return result != null && result.text().contains(text); }
+
+        Extraction extract() {
+            boolean failed = false;
+            StringBuilder text = new StringBuilder();
+            for (var value : values) {
+                try {
+                    String raw = value instanceof String s ? s : MschSchematic.readLogicConfig((byte[])value).code;
+                    text.append(raw.toLowerCase(java.util.Locale.ROOT)).append('\n');
+                } catch (IOException | RuntimeException error) {
+                    failed = true;
+                }
+            }
+            return new Extraction(this, text.toString(), failed);
+        }
+
+        record Extraction(SavedText target, String text, boolean failed) {
+            void publish() { target.result = this; }
+        }
+    }
+}

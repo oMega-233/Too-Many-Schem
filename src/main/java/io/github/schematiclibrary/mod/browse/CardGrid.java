@@ -1,0 +1,397 @@
+package io.github.schematiclibrary.mod.browse;
+
+import arc.Core;
+import arc.graphics.Color;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Lines;
+import arc.input.KeyCode;
+import arc.scene.event.InputEvent;
+import arc.scene.event.InputListener;
+import arc.scene.ui.Button;
+import arc.scene.ui.ScrollPane;
+import arc.scene.ui.TextField;
+import arc.scene.ui.layout.Scl;
+import arc.scene.ui.layout.Stack;
+import arc.scene.ui.layout.Table;
+import arc.scene.ui.layout.WidgetGroup;
+import arc.util.Align;
+import io.github.schematiclibrary.mod.Dialogs;
+import io.github.schematiclibrary.mod.Library;
+import io.github.schematiclibrary.mod.display.DisplayOverlay;
+import io.github.schematiclibrary.mod.edit.ContentBindings;
+import io.github.schematiclibrary.mod.edit.Details;
+import io.github.schematiclibrary.schematic.SchematicInput;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import mindustry.Vars;
+import mindustry.game.Schematic;
+import mindustry.gen.Icon;
+import mindustry.gen.Tex;
+import mindustry.graphics.Pal;
+import mindustry.ui.Styles;
+import mindustry.ui.dialogs.SchematicsDialog;
+import mindustry.ui.dialogs.SchematicsDialog.SchematicImage;
+
+/** Keep the native card hierarchy and bind only rows inside or adjacent to the viewport. */
+final class CardGrid extends WidgetGroup {
+    private static final int cardWidth = 200, actionHeight = 50, cardHeight = cardWidth + actionHeight, padding = 4;
+    private static final int columnWidth = cardWidth + 2 * padding, rowHeight = cardHeight + 2 * padding;
+
+    record Incoming(Consumer<SchematicInput> preview, Consumer<SchematicInput> remove, boolean merging) {
+    }
+
+    /** Bind one row above and below the visible rows, even after shrinking the result set. */
+    record Window(int first, int end) {
+        static Window around(int total, int columns, int top, int shown) {
+            int rows = Math.ceilDiv(total, columns);
+            int start = Math.clamp(top, 0, Math.max(0, rows - shown));
+            return new Window(Math.max(0, start - 1) * columns, Math.min(total, (start + shown + 1) * columns));
+        }
+    }
+
+    private final Library lib;
+    private final SchematicsDialog dialog;
+    private final ScrollPane pane;
+    private final Incoming incoming;
+    private final Map<Integer, Card> visible = new HashMap<>();
+    private List<BrowseEntry> results = List.of();
+    private Window bound;
+    private int columns = 1, selected;
+    private TextField search;
+
+    CardGrid(Library lib, SchematicsDialog dialog, ScrollPane pane) {
+        this(lib, dialog, pane, null);
+    }
+
+    CardGrid(Library lib, ScrollPane pane, Incoming incoming) {
+        this(lib, null, pane, incoming);
+    }
+
+    private CardGrid(Library lib, SchematicsDialog dialog, ScrollPane pane, Incoming incoming) {
+        this.lib = lib;
+        this.dialog = dialog;
+        this.pane = pane;
+        this.incoming = incoming;
+        setTransform(false);
+        addListener(new InputListener() {
+            @Override public boolean keyDown(InputEvent event, KeyCode key) {
+                if (!hasKeyboard() || !isDescendantOf(Dialogs.top()) || modified()) return false;
+                if (key == KeyCode.up && selected < columns) {
+                    search.requestKeyboard();
+                } else if (results.isEmpty()) {
+                    return false;
+                } else if (key == KeyCode.enter) {
+                    activate(results.get(selected));
+                } else {
+                    int next = navigate(key, selected, columns, results.size());
+                    if (next < 0) return false;
+                    select(next);
+                }
+                event.stop();
+                return true;
+            }
+        });
+    }
+
+    private static boolean modified() {
+        return Core.input.ctrl() || Core.input.shift() || Core.input.alt();
+    }
+
+    /** Single-line search keeps its editing shortcuts. Down hands off to the visible cards. */
+    void focusResults(TextField field) {
+        if (results.isEmpty() || modified()) return;
+        search = field;
+        requestKeyboard();
+        int firstRow = (int)(pane.getVisualScrollY() / Scl.scl(rowHeight));
+        select(Math.clamp(firstRow * columns, 0, results.size() - 1));
+    }
+
+    /** Match the horizontal-wrap desktop list. Do not jump rows or switch columns at an edge. */
+    static int navigate(KeyCode key, int index, int columns, int size) {
+        return switch (key) {
+            case left -> index % columns == 0 ? index : index - 1;
+            case right -> (index + 1) % columns == 0 || index + 1 == size ? index : index + 1;
+            case up -> index < columns ? index : index - columns;
+            case down -> index + columns >= size ? index : index + columns;
+            case home -> 0;
+            case end -> size - 1;
+            default -> -1;
+        };
+    }
+
+    private void select(int index) {
+        selected = index;
+        float row = Scl.scl(rowHeight), top = index / columns * row;
+        pane.scrollTo(0, getHeight() - top - row, 0, row);
+        pane.updateVisualScroll();
+    }
+
+    static int columns(float available) {
+        return Math.max(1, (int)(available / 230f));
+    }
+
+    @Override
+    public float getPrefHeight() {
+        return Math.ceilDiv(results.size(), columns) * Scl.scl(rowHeight);
+    }
+
+    boolean set(List<BrowseEntry> results) {
+        if (!results.isEmpty() && this.results.equals(results)) return false;
+        int restored = hasKeyboard() && !this.results.isEmpty() ? results.indexOf(this.results.get(selected)) : -1;
+        release();
+        this.results = results;
+        selected = restored >= 0 ? restored : 0;
+        if (results.isEmpty()) {
+            var empty = new Table();
+            empty.add(!lib.ready() && incoming == null ? "@loading" :
+                incoming == null && lib.inputs().isEmpty() && Vars.schematics.all().isEmpty() ?
+                    "@none" : "@none.found").color(Color.lightGray);
+            empty.setFillParent(true);
+            addChild(empty);
+        }
+        invalidateHierarchy();
+        return true;
+    }
+
+    void release() {
+        results = List.of();
+        for (var card : visible.values()) card.release();
+        visible.clear();
+        clearChildren();
+        bound = null;
+    }
+
+    @Override
+    public void act(float delta) {
+        if (!results.isEmpty()) {
+            int cols = columns(pane.getWidth() / Scl.scl());
+            if (columns != cols) {
+                columns = cols;
+                invalidateHierarchy();
+            }
+            float row = Scl.scl(rowHeight), y = pane.getVisualScrollY();
+            var window = Window.around(results.size(), columns, (int)(y / row),
+                (int)Math.ceil(pane.getHeight() / row) + 1);
+            if (!window.equals(bound)) {
+                bound = window;
+                visible.entrySet().removeIf(entry -> {
+                    if (entry.getKey() >= window.first && entry.getKey() < window.end) return false;
+                    entry.getValue().release();
+                    entry.getValue().remove();
+                    return true;
+                });
+                for (int i = window.first; i < window.end; i++) {
+                    if (!visible.containsKey(i)) {
+                        var card = new Card(i);
+                        visible.put(i, card);
+                        addChild(card);
+                    }
+                }
+                invalidate();
+            }
+        }
+        super.act(delta);
+    }
+
+    @Override
+    public void layout() {
+        int cols = columns;
+        float x = (width - Math.min(cols, results.size()) * Scl.scl(columnWidth)) / 2;
+        visible.forEach((index, card) -> card.setBounds(
+            x + Scl.scl(index % cols * columnWidth + padding), height - Scl.scl((index / cols + 1) * rowHeight - padding),
+            Scl.scl(cardWidth), Scl.scl(cardHeight)));
+    }
+
+    void submit() {
+        if (!results.isEmpty()) activate(results.getFirst());
+    }
+
+    private void activate(BrowseEntry entry) {
+        if (incoming != null) {
+            if (entry.enumerated) incoming.preview.accept(entry.input);
+            else Vars.ui.showInfo(reason(entry));
+        } else if (Vars.state.isMenu()) {
+            inspect(entry);
+        } else if (!Vars.state.rules.schematicsAllowed) {
+            Vars.ui.showInfo("@schematic.disabled");
+        } else if (entry.nativeRow == null) {
+            Vars.ui.showInfo(lib.t("File only. Save as MSCH before placement.", "仅文件。放置前请先保存为 MSCH。"));
+        } else {
+            Vars.control.input.useSchematic(entry.nativeRow);
+            dialog.hide();
+        }
+    }
+
+    private void inspect(BrowseEntry entry) {
+        if (entry.nativeRow == null && !entry.enumerated) {
+            Vars.ui.showInfo(reason(entry));
+        } else {
+            Details.show(lib, entry.nativeRow, entry.input);
+        }
+    }
+
+    private String reason(BrowseEntry entry) {
+        if (entry.input == null) {
+            Schematic s = entry.nativeRow;
+            if (lib.ready() && s.file != null && s.mod == null && s.file.file().toPath().toAbsolutePath().normalize().startsWith(lib.root())) {
+                return lib.t("Listed by the game but excluded from local file operations.",
+                    "游戏仍列出此蓝图，但已排除本地文件操作。");
+            }
+            return "";
+        }
+        String state = entry.input.issues().stream().map(i -> i.detail()).reduce((a, b) -> a + "\n" + b).orElse("");
+        if (incoming == null && entry.nativeRow == null && state.isEmpty()) {
+            state = lib.t("File only. Not loaded by the game.", "仅文件。游戏未加载此蓝图。");
+        }
+        return state;
+    }
+
+    private final class Card extends Button {
+        final BrowseEntry entry;
+        final Schematic imageSource;
+        final int index;
+
+        Card(int index) {
+            super(new ButtonStyle(Styles.flati));
+            this.index = index;
+            this.entry = results.get(index);
+            imageSource = entry.nativeRow != null ? entry.nativeRow : entry.enumerated ? lib.decode(entry.input) : null;
+            getStyle().up = Tex.pane;
+            top();
+            margin(0);
+            table(this::actions).growX().height(actionHeight);
+            row();
+            Stack preview = new Stack();
+            if (imageSource != null) {
+                var image = new SchematicImage(imageSource);
+                preview.add(image);
+                if (lib.displays()) {
+                    if (entry.input != null) preview.add(new DisplayOverlay(entry.input, image, false));
+                    else {
+                        var layout = entry.nativeDisplay();
+                        if (layout != null) preview.add(DisplayOverlay.forLayout(layout, image, false));
+                    }
+                }
+            } else {
+                preview.add(new Table(t -> t.image(Icon.warning)));
+            }
+            var issue = reason(entry);
+            String name = incoming == null ? entry.title : lib.schematicTitle(entry.input);
+            preview.add(new Table(overlay -> caption(overlay, name, issue)));
+            String tip = incoming == null ? name : lib.t("Schematic  ", "蓝图名  ") + name
+                + "\n" + lib.t("File  ", "文件名  ") + filename();
+            if (!issue.isEmpty()) tip += "\n" + issue;
+            add(preview).size(cardWidth).tooltip(tip);
+            clicked(() -> {
+                if (!childrenPressed()) activate(entry);
+            });
+        }
+
+        @Override public void draw() {
+            super.draw();
+            if (CardGrid.this.hasKeyboard() && selected == index || imageSource == null && isOver()) {
+                Draw.color(Pal.accent, parentAlpha);
+                Lines.stroke(Scl.scl(2));
+                Lines.rect(x, y, width, height);
+                Draw.reset();
+            }
+        }
+
+        void release() {
+            if (entry.nativeRow == null && imageSource != null) lib.disposePreview(imageSource);
+        }
+
+        private String filename() {
+            return entry.input.source().orElseThrow().getFileName().toString().replace("[", "[[");
+        }
+
+        private void caption(Table overlay, String name, String state) {
+            overlay.top();
+            overlay.table(Styles.black3, title -> title.add(name).name("schematic-title").style(Styles.outlineLabel)
+                .color(Color.white).top().growX().maxWidth(192f).ellipsis(true)
+                .labelAlign(Align.center)).growX().margin(1).pad(4).maxWidth(192f).padBottom(0);
+            if (incoming != null && !incoming.merging) {
+                overlay.row();
+                overlay.table(Styles.black3, title -> title.add(filename()).name("source-filename")
+                    .style(Styles.outlineLabel).color(Pal.lightishGray).fontScale(.9f)
+                    .growX().maxWidth(192f).ellipsis(true).labelAlign(Align.center))
+                    .growX().margin(1).maxWidth(192f);
+            }
+            if (!state.isEmpty()) {
+                String label = !entry.enumerated ? lib.t("Read error", "读取失败") :
+                    entry.input != null && !entry.input.semanticallyComparable() ? lib.t("Comparison unavailable", "无法比较") :
+                    entry.nativeRow == null ? lib.t("File only", "仅文件") : lib.t("Warning", "警告");
+                overlay.row();
+                overlay.table(Styles.black3, box -> box.add(label, Color.orange)).bottom().expandY().padBottom(4);
+            }
+        }
+
+        private void copy() {
+            String value = entry.input != null && entry.enumerated
+                ? Base64.getEncoder().encodeToString(entry.input.rawBytes())
+                : Vars.schematics.writeBase64(entry.nativeRow);
+            Core.app.setClipboardText(value);
+            Vars.ui.showInfoFade("@copied");
+        }
+
+        private void actions(Table buttons) {
+            Schematic s = entry.nativeRow;
+            boolean local = entry.input != null && lib.writable(entry.input);
+            buttons.left();
+            buttons.defaults().size(40f, actionHeight);
+            if (incoming != null) {
+                buttons.button(Icon.info, Styles.emptyi, () -> activate(entry))
+                    .name("preview-incoming").tooltip(entry.input.source().orElseThrow().toString().replace("[", "[["));
+                if (entry.enumerated) {
+                    buttons.button(Icon.copy, Styles.emptyi, this::copy)
+                        .name("copy-incoming").tooltip(lib.t("Copy original code", "复制原始蓝图码"));
+                }
+                if (incoming.remove != null) {
+                    if (incoming.merging) {
+                        buttons.button(lib.t("Exclude", "排除"), Styles.cleart, () -> incoming.remove.accept(entry.input))
+                            .width(120).tooltip(lib.t("Exclude from merge", "不加入合并"));
+                    } else {
+                        buttons.add().growX();
+                        buttons.button(Icon.trash, Styles.emptyi, () -> incoming.remove.accept(entry.input))
+                            .name("archive-target").tooltip(lib.t("Archive", "归档"));
+                    }
+                }
+                return;
+            }
+            buttons.button(Icon.info, Styles.emptyi, () -> inspect(entry)).tooltip("@info.title");
+            if (s != null) buttons.button(Icon.upload, Styles.emptyi, () -> dialog.showExport(s)).tooltip("@editor.export");
+            if (entry.enumerated || s != null) {
+                buttons.button(Icon.copy, Styles.emptyi, this::copy).tooltip(entry.input != null && entry.enumerated ? lib.t("Copy original code", "复制原始蓝图码")
+                    : lib.t("Copy native re-export", "复制游戏重新导出的蓝图码"));
+            }
+            // The native pencil reserializes its entire in-memory layout. Avoid dropping
+            // missing blocks when the game has only decoded part of the source.
+            if (local && s != null && entry.input.schematic()
+                .filter(doc -> doc.tiles.size() == s.tiles.size && ContentBindings.canEdit(doc)).isPresent()) {
+                buttons.button(Icon.pencil, Styles.emptyi, () -> {
+                    dialog.showEdit(s);
+                    Dialogs.top().hidden(lib::refresh);
+                }).tooltip("@schematic.edit");
+            }
+            // The local file index includes TXT. It supports byte-preserving archive
+            // even though a native metadata edit is only valid for a registered MSCH.
+            if (entry.input != null && lib.history()) {
+                buttons.button(Icon.trash, Styles.emptyi, () -> lib.archive(entry.input, () -> {}))
+                    .tooltip(lib.t("Archive", "归档"));
+            } else if (local && s != null) {
+                buttons.button(Icon.trash, Styles.emptyi, () -> Vars.ui.showConfirm("@confirm", "@schematic.delete.confirm", () -> {
+                    Vars.schematics.remove(s);
+                    lib.refresh();
+                })).tooltip("@save.delete");
+            } else if (s != null && s.hasSteamID()) {
+                buttons.button(Icon.link, Styles.emptyi, () -> Vars.platform.viewListing(s)).tooltip("@view.workshop");
+            } else if (s != null && s.mod != null) {
+                buttons.button(Icon.trash, Styles.emptyi, () ->
+                    Vars.ui.showInfo(Core.bundle.format("mod.item.remove", s.mod.meta.displayName))).tooltip("@save.delete");
+            }
+        }
+    }
+}
