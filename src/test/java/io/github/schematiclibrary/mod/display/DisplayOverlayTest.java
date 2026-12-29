@@ -223,6 +223,8 @@ final class DisplayOverlayTest {
         var detail = new DisplayOverlay(input, null, false);
         detail.drawAt(0, 0, 32);
         drainWorker();
+        // A fast worker can finish during the first poll. Count draws from the ready frame.
+        batch.draws = 0;
         detail.drawAt(0, 0, 32);
         assertEquals(1, gl.uploads);
         var drawable = new BaseDrawable();
