@@ -246,6 +246,7 @@ public final class ReviewCanvas extends Element {
         touchable = Touchable.enabled;
         addListener(new InputListener() {
             private float lastX, lastY;
+            private boolean opened;
 
             @Override public void enter(InputEvent event, float x, float y, int pointer, Element from) {
                 if (pointer != -1) return;
@@ -272,15 +273,18 @@ public final class ReviewCanvas extends Element {
             }
 
             @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
-                if (button != KeyCode.mouseLeft) return false;
+                if (pointer != 0 || button != KeyCode.mouseLeft) return false;
                 dragged = false;
                 lastX = x;
                 lastY = y;
+                var view = camera.viewport(left, bottom, width, height);
+                opened = inspection.open(view.tileX(x), view.tileY(y));
                 return true;
             }
 
             @Override public void touchDragged(InputEvent event, float x, float y, int pointer) {
                 if (!dragged && Math.abs(x - lastX) + Math.abs(y - lastY) <= Scl.scl(3)) return;
+                if (!dragged && opened) inspection.close();
                 dragged = true;
                 camera.panX += x - lastX;
                 camera.panY += y - lastY;
@@ -294,9 +298,8 @@ public final class ReviewCanvas extends Element {
                 dragged = false;
                 if (event.isTouchFocusCancel() || button != KeyCode.mouseLeft || hit(x, y, true) == null) return;
                 mouseMoved(event, x, y);
-                if (panned) return;
-                var view = camera.viewport(left, bottom, width, height);
-                inspection.open(view.tileX(x), view.tileY(y));
+                // A drag across the background must leave an existing inspector in place.
+                if (!panned && !opened) inspection.close();
             }
 
             @Override public boolean scrolled(InputEvent event, float x, float y, float amountX, float amountY) {

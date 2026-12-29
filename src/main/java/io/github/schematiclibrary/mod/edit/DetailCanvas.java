@@ -32,7 +32,7 @@ import static io.github.schematiclibrary.mod.edit.NativeLayout.block;
 
 /** Tile coordinates denote centres. Screen origin is the lower-left edge of (0, 0). */
 final class DetailCanvas extends WidgetGroup {
-    private enum Gesture { NONE, PAN, PLACE, SELECT, ERASE, MOVE, LINK, CUT }
+    private enum Gesture { NONE, PAN, PLACE, SELECT, ERASE, MOVE, CUT }
     private enum LinesMode { OFF, UPSTREAM, DOWNSTREAM }
     private static SchematicDraft.State clipboard;
     private static final Transform identity = new Transform(0, false);
@@ -599,6 +599,7 @@ final class DetailCanvas extends WidgetGroup {
 
         @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
             if (view.busy() || pointer > 0 || event.targetActor != DetailCanvas.this) return false;
+            hovered = true;
             return begin(x, y, button);
         }
 
@@ -628,7 +629,10 @@ final class DetailCanvas extends WidgetGroup {
             } else if (button == Binding.select.value.key) {
                 if (Core.input.keyDown(Binding.pan)) gesture = Gesture.PAN;
                 else if (held != null && !moving) { placeCopy(); return true; }
-                else gesture = linking != null ? Gesture.LINK : moving ? Gesture.MOVE : building != null ? Gesture.PLACE : Gesture.PAN;
+                else if (moving) gesture = Gesture.MOVE;
+                else if (building != null) gesture = Gesture.PLACE;
+                else if (view.config.press(hover)) return true;
+                else gesture = Gesture.PAN;
             } else return false;
             locate();
             pressed = button;
@@ -680,7 +684,12 @@ final class DetailCanvas extends WidgetGroup {
             gesture = Gesture.NONE;
             if (!hovered || view.busy()) { refresh(); return; }
             switch (action) {
-                case PAN, LINK -> { if (!dragged && pressed == Binding.select.value.key) view.config.open(hover); }
+                case PAN -> {
+                    if (!dragged && button == Binding.select.value.key && !Core.input.keyDown(Binding.pan)) {
+                        view.config.closeInspector();
+                        if (!selection.isEmpty()) cancel();
+                    }
+                }
                 case ERASE -> view.change(() -> draft.erase(box(breakLimit)));
                 case PLACE -> {
                     if (!valid || stroke.isEmpty()) view.info(t("Cannot replace here", "无法在这里替换"));

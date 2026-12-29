@@ -69,29 +69,34 @@ final class ConfigDialogs {
     private Dialog inspector;
     private final Map<Block, Float> scroll = new HashMap<>();
 
-    void open(Piece target) {
+    void closeInspector() {
         if (inspector != null) {
             inspector.remove();
             inspector = null;
         }
+    }
+
+    /** DesktopInput dispatches tileTapped on the select press. Only unhandled presses can pan. */
+    boolean press(Piece target) {
         Piece source = view.canvas.linking;
         if (target == null) {
+            if (source == null) return false;
             view.canvas.cancel();
-            return;
+            return true;
         }
         if (source != null) {
             if (view.editable) {
                 Piece tapped = target;
                 Connections.Tap[] result = new Connections.Tap[1];
-                if (!view.change(() -> result[0] = view.connections.tap(source, tapped))) return;
-                if (result[0] == Connections.Tap.KEEP) return;
+                if (!view.change(() -> result[0] = view.connections.tap(source, tapped))) return true;
+                if (result[0] == Connections.Tap.KEEP) return true;
                 view.canvas.cancel();
-                if (result[0] == Connections.Tap.CLOSE) return;
+                if (result[0] == Connections.Tap.CLOSE) return true;
                 // Reversing an incoming bridge has just replaced both immutable pieces.
                 target = view.draft.at(target.x(), target.y());
             } else {
                 view.canvas.cancel();
-                if (source == target) return;
+                if (source == target) return true;
             }
         }
 
@@ -99,10 +104,11 @@ final class ConfigDialogs {
         if (b instanceof Door) {
             Piece door = target;
             if (view.editable && source == null) view.change(() -> DraftBlockControls.toggleDoors(view.draft, door));
-            return;
+            return view.editable || source != null;
         }
-        if (b == null || !b.configurable) return;
+        if (b == null || !b.configurable) return source != null;
         if (!view.editable && (b instanceof MessageBlock || b instanceof LogicBlock)) {
+            closeInspector();
             try {
                 var sourceLayout = view.source != null && view.source.structurallyReadable()
                     ? view.source.schematic().orElseThrow() : NativeLayout.snapshot(view.preview);
@@ -110,16 +116,16 @@ final class ConfigDialogs {
             } catch (IOException | RuntimeException e) {
                 view.lib.error(e);
             }
-            return;
-        }
-        if (b instanceof SwitchBlock) {
-            if (view.editable) view.edit(target.withConfig(10, Boolean.FALSE.equals(target.config())));
+        } else if (view.editable && b instanceof SwitchBlock) {
+            view.edit(target.withConfig(10, Boolean.FALSE.equals(target.config())));
         } else if (b instanceof MessageBlock || b instanceof LogicBlock || Connections.range(b) > 0 ||
                    view.editable && (b instanceof LightBlock || b instanceof UnitFactory || b instanceof CanvasBlock ||
                        b instanceof TargetDummy || payloadSelector(b) || b instanceof Reconstructor r && r.showAllCommands ||
                        b.configurations.containsKey(Item.class) || b.configurations.containsKey(Liquid.class))) {
+            closeInspector();
             view.canvas.link(target);
-        }
+        } else return source != null;
+        return true;
     }
 
     /** BlockConfigFragment's local table. Never take ownership of the live HUD's selected building. */

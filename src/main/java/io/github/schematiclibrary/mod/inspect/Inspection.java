@@ -86,11 +86,12 @@ public final class Inspection {
         return tile != null && (tile.block instanceof LogicBlock || tile.block instanceof MessageBlock);
     }
 
-    public void open(int x, int y) {
+    public boolean open(int x, int y) {
+        if (!inspectable(x, y)) return false;
         close();
-        if (!inspectable(x, y)) return;
         pinned = at(x,y);
         popup = openDialog.apply(pinned);
+        return true;
     }
 
     public void close() {
