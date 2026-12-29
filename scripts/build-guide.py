@@ -84,7 +84,9 @@ function show(lang,index){
   else window.scrollTo(0,0);
 }
 for(const button of buttons)button.onclick=()=>{
-  const current=[...document.querySelectorAll('article:not([hidden]) section')].findLast(s=>s.getBoundingClientRect().top<140);
+  const sections=[...document.querySelectorAll('article:not([hidden]) section')];
+  const atEnd=window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-1;
+  const current=atEnd ? sections.at(-1) : sections.findLast(s=>s.getBoundingClientRect().top<140);
   const index=current?.id.split('-').pop();
   history.replaceState(null,'',index?'#'+button.lang+'-'+index:('#'+button.lang));
   show(button.lang,index);
