@@ -49,7 +49,7 @@ class BrowseQueryTest {
     }
 
     @Test
-    void replacesOneRangeForProspectiveCountsAndNeverTreatsUnreadableAsEmpty() throws IOException {
+    void changingOneRangePreservesOtherConditionsAndNeverTreatsUnreadableAsEmpty() throws IOException {
         var a = production(2, false, "production");
         var b = production(4, true, "production");
         var c = production(4, false, "production");
@@ -62,51 +62,37 @@ class BrowseQueryTest {
         query.tag("production", false);
         query.block("graphite-press", new Range(2, 4));
         assertEquals(List.of(a, c), rows.stream().filter(query::matches).toList());
-        assertEquals(1, query.count(rows, "graphite-press", new Range(4, 4)));
         query.block("graphite-press", new Range(4, 4));
-        assertEquals(2, query.count(rows, "unloader", Range.any));
-        assertEquals(1, query.count(rows, "unloader", Range.present));
         assertEquals(List.of(c), rows.stream().filter(query::matches).toList());
+        query.block("unloader", Range.present);
+        assertEquals(List.of(b), rows.stream().filter(query::matches).toList());
         query.block("unloader", Range.any);
         assertEquals(List.of(b, c), rows.stream().filter(query::matches).toList());
         query.block("graphite-press", new Range(5, 7));
         assertEquals(0, rows.stream().filter(query::matches).count());
-        assertEquals(3, query.count(rows, "graphite-press", Range.present));
+        query.block("graphite-press", Range.present);
+        assertEquals(List.of(a, b, c), rows.stream().filter(query::matches).toList());
     }
 
     @Test
-    void tooltipCountsMatchTheGridForEveryIncludeAndExcludeAction() throws IOException {
+    void searchUpdatesPaletteAvailabilityWithoutChangingTheSliderScale() throws IOException {
         var unreadable = new BrowseEntry(null, SchematicInput.read(new byte[]{0}, Path.of("bad.msch")), catalog, name -> null);
         var rows = List.of(production(2, false, "factory"), production(4, true, "factory"),
-            production(4, false, "factory"), production(5, true, "other"), unreadable);
-        verifyPalette(rows);
+            production(5, true, "other"), unreadable);
+        var palette = new BrowseQuery.Palette(rows, rows);
+        assertTrue(palette.available.contains("unloader"));
         query.tag("factory", false);
         query.block("graphite-press", new Range(2, 2));
-        verifyPalette(rows);
-        query.block("unloader", Range.absent);
-        verifyPalette(rows);
-        var palette = new BrowseQuery.Palette(query, rows, rows.stream().filter(query::matches).toList());
-        assertEquals(5, palette.maxima.get("graphite-press"), "the slider scale uses the whole library");
-        assertEquals(2, palette.including("graphite-press"));
-        assertEquals(0, palette.including("unloader"));
-        assertEquals(1, palette.excluding("unloader"));
-        for (var term : List.of("other", "missing", "factory", "")) {
-            query.search(term);
-            palette.recount(query, rows, rows.stream().filter(query::matches).toList());
-            assertEquals(5, palette.maxima.get("graphite-press"));
-            for (String key : List.of("graphite-press", "unloader", "router")) {
-                assertEquals(query.count(rows, key, Range.present), palette.including(key));
-                assertEquals(query.count(rows, key, Range.absent), palette.excluding(key));
-            }
-        }
-    }
-
-    private void verifyPalette(List<BrowseEntry> rows) {
-        var palette = new BrowseQuery.Palette(query, rows, rows.stream().filter(query::matches).toList());
-        for (String key : List.of("graphite-press", "unloader", "router")) {
-            assertEquals(query.count(rows, key, Range.present), palette.including(key), key);
-            assertEquals(query.count(rows, key, Range.absent), palette.excluding(key), key);
-        }
+        palette.update(rows.stream().filter(query::matches).toList());
+        assertTrue(palette.available.contains("graphite-press"));
+        assertFalse(palette.available.contains("unloader"));
+        query.search("missing");
+        palette.update(rows.stream().filter(query::matches).toList());
+        assertTrue(palette.available.isEmpty());
+        assertEquals(5, palette.maxima.get("graphite-press"));
+        query.clear();
+        palette.update(rows.stream().filter(query::matches).toList());
+        assertTrue(palette.available.contains("unloader"));
     }
 
     @Test
@@ -211,7 +197,6 @@ class BrowseQueryTest {
         query.block("graphite-press", new Range(4, 4));
         assertTrue(query.matches(original));
         assertFalse(query.matches(changed));
-        assertEquals(0, query.count(List.of(changed), "graphite-press", Range.present));
         assertEquals(new Range(4, 4), query.blocks.get("graphite-press"));
         assertTrue(query.tags.get("production"));
         assertTrue(query.matches(original));

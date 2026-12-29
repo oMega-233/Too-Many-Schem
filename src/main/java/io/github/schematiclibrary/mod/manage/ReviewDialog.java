@@ -209,13 +209,13 @@ final class ReviewDialog extends BaseDialog {
         if (merge != null) {
             row.button(lib.t("Keep exact originals", "完全重复组全留库内"), merge::keepExactOriginals)
                 .height(40).width(216).name("keep-all-original").disabled(b -> !canWrite() || !hasExact)
-                .tooltip(lib.t("Exclude pending exact matches from additions, including hidden results. Undo as one choice.",
-                    "从新增清单排除所有未决的完全重复项，包含筛选隐藏项。可一次撤销。")).get().margin(4);
+                .tooltip(lib.t("Includes hidden matches. Undo as one choice.",
+                    "包含筛选隐藏的未决项，可一次撤销。")).get().margin(4);
         } else {
             row.button(lib.t("Keep right for exact", "完全重复组全留右图"), this::bulk)
                 .height(40).width(216).name("keep-all-right").disabled(b -> !canWrite() || !hasExact)
-                .tooltip(lib.t("All exact groups, including filtered results. Excludes near matches.",
-                    "处理所有完全重复组，包含已筛选隐藏的结果，不处理近似候选。")).get().margin(4);
+                .tooltip(lib.t("Includes groups hidden by filters.",
+                    "包含筛选隐藏的重复组。")).get().margin(4);
         }
     }
 

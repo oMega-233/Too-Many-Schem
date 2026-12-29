@@ -336,10 +336,7 @@ final class CardGrid extends WidgetGroup {
             var issue = reason(entry);
             String name = incoming == null ? entry.title : entry.enumerated ? lib.schematicTitle(entry.input) : filename();
             preview.add(new Table(overlay -> caption(overlay, name, issue)));
-            String tip = incoming == null || !entry.enumerated ? name : lib.t("Schematic  ", "蓝图名  ") + name
-                + "\n" + lib.t("File  ", "文件  ") + filename();
-            if (!issue.isEmpty()) tip += "\n" + issue;
-            add(preview).size(cardWidth).tooltip(tip);
+            add(preview).size(cardWidth);
             clicked(() -> {
                 if (!childrenPressed()) activate(entry);
             });
@@ -372,12 +369,12 @@ final class CardGrid extends WidgetGroup {
             overlay.top();
             overlay.table(Styles.black3, title -> title.add(name).name("schematic-title").style(Styles.outlineLabel)
                 .color(Color.white).top().growX().maxWidth(192f).ellipsis(true)
-                .labelAlign(Align.center)).growX().margin(1).pad(4).maxWidth(192f).padBottom(0);
+                .labelAlign(Align.center).with(Dialogs::showOverflow)).growX().margin(1).pad(4).maxWidth(192f).padBottom(0);
             if (incoming != null && !incoming.compact() && entry.enumerated) {
                 overlay.row();
                 overlay.table(Styles.black3, title -> title.add(filename()).name("source-filename")
                     .style(Styles.outlineLabel).color(Pal.lightishGray).fontScale(.9f)
-                    .growX().maxWidth(192f).ellipsis(true).labelAlign(Align.center))
+                    .growX().maxWidth(192f).ellipsis(true).labelAlign(Align.center).with(Dialogs::showOverflow))
                     .growX().margin(1).maxWidth(192f);
             }
             if (!state.isEmpty()) {
@@ -387,7 +384,7 @@ final class CardGrid extends WidgetGroup {
                     unsupported ? lib.t("Unsupported", "无法比较") :
                     entry.nativeRow == null ? lib.t("File only", "仅文件") : lib.t("Warning", "警告");
                 overlay.row();
-                overlay.table(Styles.black3, box -> box.add(label, Color.orange)).bottom().expandY().padBottom(4);
+                overlay.table(Styles.black3, box -> box.add(label, Color.orange).tooltip(state)).bottom().expandY().padBottom(4);
             }
         }
 
@@ -409,9 +406,8 @@ final class CardGrid extends WidgetGroup {
             buttons.left();
             buttons.defaults().size(40f, actionHeight);
             var info = buttons.button(Icon.info, Styles.emptyi, () -> inspect(entry));
-            if (incoming != null) {
-                info.name("preview-incoming").tooltip(filename());
-            } else info.tooltip("@info.title");
+            if (incoming != null) info.name("preview-incoming");
+            info.tooltip(incoming != null && incoming.compact() && entry.enumerated ? filename() : "@info.title");
             if (s != null) buttons.button(Icon.upload, Styles.emptyi, () -> dialog.showExport(s)).tooltip("@editor.export");
             if (entry.enumerated || s != null) {
                 var copy = buttons.button(Icon.copy, Styles.emptyi, this::copy).tooltip(entry.input != null && entry.enumerated ? lib.t("Copy original code", "复制原始蓝图码")

@@ -33,7 +33,7 @@ final class DraftTags {
         if (heading) row.add("@schematic.tags").padRight(4);
         // Leave unrecognized metadata untouched even when the player edits the name or description.
         if (original == null) {
-            row.image(Icon.warning).size(24).tooltip("@schematic.tags");
+            row.image(Icon.warning).size(24);
             return;
         }
         row.pane(chips -> {

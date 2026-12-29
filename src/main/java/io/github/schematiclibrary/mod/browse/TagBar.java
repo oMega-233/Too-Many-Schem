@@ -50,7 +50,8 @@ final class TagBar {
         row.button(Icon.downOpen, Styles.emptyTogglei, () -> {
             expanded = !expanded;
             rebuild();
-        }).checked(b -> expanded).size(42).tooltip(lib.t("Expand or collapse tags", "展开或折叠标签"));
+        }).checked(b -> expanded).size(42).tooltip(lib.t("Expand or collapse tags · Right-click a tag to exclude it",
+            "展开或折叠标签 · 右键标签可排除"));
     }
 
     void collapse() { expanded = false; }
@@ -154,9 +155,9 @@ final class TagBar {
             boolean hidden = defaults.contains(label);
             if (hidden) FilterButtons.mark(button.getLabel(), () -> true);
             if (expanded) button.getLabelCell().minWidth(0).ellipsis(true);
-            buttons.add(button).height(38).pad(2).wrapLabel(false)
-                .tooltip(label + (hidden ? lib.t(" · Hidden by default", " · 默认隐藏") : "") + "\n"
-                    + lib.t("Left click to include · Right click to exclude", "左键包含 · 右键排除"));
+            var cell = buttons.add(button).height(38).pad(2).wrapLabel(false);
+            if (hidden) cell.tooltip(lib.t("Hidden by default", "默认隐藏"));
+            else if (expanded) Dialogs.showOverflow(button.getLabel());
         }
         var table = (Table)tagPane.parent;
         float maxHeight = expanded ? 3 * 42f : 42f;

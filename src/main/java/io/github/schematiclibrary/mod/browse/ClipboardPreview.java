@@ -48,7 +48,7 @@ final class ClipboardPreview {
                     Vars.ui.showInfoFade("@schematic.saved");
                 });
             });
-            dialog.buttons.add(save).tooltip(lib.t("Save to game library", "保存至游戏蓝图库"));
+            dialog.buttons.add(save);
         }, error -> {
             if (dialog.isShown()) {
                 dialog.hide();

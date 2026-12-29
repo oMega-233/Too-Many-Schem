@@ -102,7 +102,7 @@ final class ReviewPanel extends Table {
                 tools.check(lib.t("Included only", "仅参与方块"), false, checked -> {
                     participating = checked;
                     preview();
-                }).padRight(14f).height(40f).tooltip(lib.t("Show only buildings used for comparison", "仅显示参与比较的方块")).visible(this::paired);
+                }).padRight(14f).height(40f).visible(this::paired);
                 camera.controls(tools, lib);
                 tools.button(lib.t("Diff", "红框"), Styles.flatTogglet,
                     () -> camera.showDifferences = !camera.showDifferences)

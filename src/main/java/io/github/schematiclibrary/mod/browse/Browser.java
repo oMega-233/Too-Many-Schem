@@ -245,7 +245,7 @@ public final class Browser {
         if (!query.rawText().equals(search.getText())) {
             query.search(search.getText());
             var matches = filter(true);
-            if (showPicker) picker.recount(matches);
+            if (showPicker) picker.updateAvailability(matches);
         }
     }
 
@@ -299,7 +299,7 @@ public final class Browser {
         if (showPicker) picker.refresh(matches);
     }
 
-    /** Text edits only change the matches and prospective counts, not the block controls. */
+    /** Text edits update matches and dim unavailable blocks without rebuilding the palette. */
     private List<BrowseEntry> filter(boolean queryChanged) {
         if (queryChanged) submit = false;
         List<SavedText> pending = new ArrayList<>();
@@ -359,12 +359,12 @@ public final class Browser {
         row.table(scope -> {
             scope.check(lib.t("Messages", "信息板"), null).name("search-messages")
                 .checked(b -> query.scopes.contains(BrowseQuery.Scope.MESSAGES)).padRight(10)
-                .tooltip(lib.t("Search message text", "搜索信息板内容")).get().clicked(() -> {
+                .get().clicked(() -> {
                     query.toggle(BrowseQuery.Scope.MESSAGES);
                     apply(true);
                 });
             scope.check("Mlog", null).name("search-code").checked(b -> query.scopes.contains(BrowseQuery.Scope.CODE))
-                .tooltip(lib.t("Search processor code", "搜索处理器代码")).get().clicked(() -> {
+                .get().clicked(() -> {
                     query.toggle(BrowseQuery.Scope.CODE);
                     apply(true);
                 });

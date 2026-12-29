@@ -31,6 +31,7 @@ import mindustry.graphics.Pal;
 import mindustry.world.Block;
 
 final class BlockPicker extends Table {
+    private static final int helpHeight = 52;
     private final Library lib;
     private final BrowseQuery query;
     private final List<BrowseEntry> rows;
@@ -42,7 +43,7 @@ final class BlockPicker extends Table {
     private final Set<Category> marked = new LinkedHashSet<>();
     private final Set<Category> enabled = new LinkedHashSet<>();
     private final Set<String> listed = new LinkedHashSet<>();
-    private BrowseQuery.Palette counts;
+    private BrowseQuery.Palette options;
     private Category category = Category.distribution;
     private int planet;
     private final TextField search = new TextField();
@@ -78,6 +79,16 @@ final class BlockPicker extends Table {
             this.changed.run();
         }).size(48).name("clear-blocks").tooltip(lib.t("Clear blocks", "清空方块"))
             .disabled(b -> query.blocks.isEmpty());
+
+        if (!removal) {
+            var help = new Table(Tex.buttonEdge2);
+            help.add(lib.t("[accent]LMB[] to include · [accent]RMB[] to exclude\n[accent]Hold LMB[] to set a range",
+                "[accent]左键[]包含 · [accent]右键[]排除\n[accent]长按[]设置数量范围")).fontScale(.85f).labelAlign(Align.center);
+            add(help).name("block-filter-help").size(BlockPalette.panelWidth, helpHeight).visible(() -> {
+                var cursor = Core.scene.getHoverElement();
+                return cursor != null && cursor.isDescendantOf(this) && cursor.isDescendantOf(e -> e instanceof Choice);
+            }).row();
+        }
 
         // Keep the same grid and category coordinates as the HUD. Only the extra
         // controls above them need to scroll on short windows.
@@ -138,7 +149,7 @@ final class BlockPicker extends Table {
             if (picker != null || menu != null) {
                 float width = Scl.scl(BlockPalette.panelWidth);
                 float menuHeight = menu == null ? 0 : menu.getPrefHeight();
-                float minimum = menuHeight + (picker == null ? 0 : Scl.scl(BlockPalette.panelHeight + 90));
+                float minimum = menuHeight + (picker == null ? 0 : Scl.scl(BlockPalette.panelHeight + 90 + helpHeight));
                 float scale = Math.min(1f, Math.min((getWidth() - Scl.scl(240)) / width, getHeight() / minimum));
                 scale = Math.max(0.1f, scale);
                 if (menu != null) {
@@ -170,12 +181,12 @@ final class BlockPicker extends Table {
     }
 
     void refresh(List<BrowseEntry> matches) {
-        counts = new BrowseQuery.Palette(query, rows, matches);
+        options = new BrowseQuery.Palette(rows, matches);
         rebuildPalette(false);
     }
 
-    void recount(List<BrowseEntry> matches) {
-        counts.recount(query, rows, matches);
+    void updateAvailability(List<BrowseEntry> matches) {
+        options.update(matches);
         for (Element element : palette.grid.getChildren()) {
             if (element instanceof Choice choice) choice.updateAvailability();
         }
@@ -228,7 +239,7 @@ final class BlockPicker extends Table {
         var visible = new LinkedHashSet<String>();
         for (Block block : lib.blocks(term.isEmpty() ? category : null, planet)) visible.add(block.name);
         if (planet == 2 && (category == Category.logic || !term.isEmpty())) {
-            for (var key : counts.maxima.keySet()) if (!listed.contains(key)) visible.add(key);
+            for (var key : options.maxima.keySet()) if (!listed.contains(key)) visible.add(key);
         }
         int index = 0;
         for (String key : visible) {
@@ -247,20 +258,9 @@ final class BlockPicker extends Table {
     }
 
     private void option(Table parent, String key, String prefix) {
-        int maximum = counts.maxima.getOrDefault(key, 0);
+        int maximum = options.maxima.getOrDefault(key, 0);
         var button = new Choice(key, maximum, query.blocks.get(key));
-        parent.add(button).name(prefix + key).size(BlockPalette.cellSize).tooltip(tip -> {
-            tip.background(Styles.black9).margin(8);
-            if (removal) {
-                tip.add(name(key) + "  × " + counts.including(key));
-                return;
-            }
-            tip.label(() -> name(key) + "\n" + key + "\n"
-                + lib.t("Library max ", "库中最多 ") + maximum + "\n"
-                + lib.t("Include  ", "包含  ") + counts.including(key)
-                + "    " + lib.t("Exclude  ", "排除  ") + counts.excluding(key)
-                + "\n" + lib.t("Left click to include · Right click to exclude\nHold to set a quantity", "左键包含 · 右键排除\n长按设置数量范围"));
-        });
+        parent.add(button).name(prefix + key).size(BlockPalette.cellSize);
     }
 
     private final class Choice extends Button {
@@ -269,7 +269,7 @@ final class BlockPicker extends Table {
         private boolean held;
 
         void updateAvailability() {
-            icon.color.a = counts.including(key) == 0 && !query.blocks.containsKey(key) ? 0.28f : 1f;
+            icon.color.a = !options.available.contains(key) && !query.blocks.containsKey(key) ? 0.28f : 1f;
         }
 
         Choice(String key, int maximum, Range range) {
@@ -297,7 +297,7 @@ final class BlockPicker extends Table {
                 return;
             }
 
-            Runnable rangeEditor = () -> new RangeDialog(lib, key, maximum, query, BlockPicker.this.rows, changed).showAt(this);
+            Runnable rangeEditor = () -> new RangeDialog(lib, key, maximum, query, changed).showAt(this);
             var gesture = new ElementGestureListener() {
                 @Override public void touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
                     requestKeyboard();

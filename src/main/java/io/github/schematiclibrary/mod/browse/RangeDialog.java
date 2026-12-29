@@ -10,26 +10,23 @@ import arc.scene.ui.TextField;
 import arc.scene.ui.layout.Table;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.browse.BrowseQuery.Range;
-import java.util.List;
 import mindustry.graphics.Pal;
 import mindustry.ui.Styles;
 
 /** Live block filter with a separate, unbounded detent past the largest finite value. */
 final class RangeDialog extends Browser.Popup {
     private final BrowseQuery query;
-    private final List<BrowseEntry> rows;
     private final String block;
     private final Slider low, high;
     private final TextField min, max;
-    private final Label count;
+    private final Label range;
     private Range proposed;
     private boolean syncing;
     private final Runnable changed;
 
-    RangeDialog(Library lib, String block, int maximum, BrowseQuery query, List<BrowseEntry> rows, Runnable accepted) {
+    RangeDialog(Library lib, String block, int maximum, BrowseQuery query, Runnable accepted) {
         changed = accepted;
         this.query = query;
-        this.rows = rows;
         this.block = block;
         proposed = query.blocks.getOrDefault(block, Range.any);
         int limit = Math.max(1, Math.max(maximum, Math.max(proposed.min(), proposed.max() == Range.unlimited ? 0 : proposed.max())));
@@ -41,7 +38,6 @@ final class RangeDialog extends Browser.Popup {
             var type = mindustry.Vars.content.block(block);
             if (type != null) bar.image(type.uiIcon).size(24).padRight(6);
             bar.add(BlockPicker.name(block)).color(Pal.accent).left().growX().minWidth(0).ellipsis(true);
-            bar.add(lib.t("Library max ", "库中最多 ") + maximum).color(arc.graphics.Color.lightGray);
         }).growX().row();
         Table bounds = cont.table().get();
         bounds.defaults().pad(5);
@@ -64,7 +60,7 @@ final class RangeDialog extends Browser.Popup {
                 .tooltip(lib.t("Remove the upper limit", "取消上限"));
         }).row();
         Table footer = cont.table().growX().get();
-        count = footer.add("").growX().left().pad(5).get();
+        range = footer.add("").growX().left().pad(5).get();
         footer.button(lib.t("Clear", "清除"), Styles.flatt, () -> {
             change(Range.any);
             hide();
@@ -131,7 +127,7 @@ final class RangeDialog extends Browser.Popup {
         high.setValue(next.max() == Range.unlimited ? high.getMaxValue() : next.max());
         syncText(min, String.valueOf(next.min()));
         syncText(max, next.max() == Range.unlimited ? "" : String.valueOf(next.max()));
-        count.setText(next.label() + "   " + query.count(rows, block, next) + " / " + rows.size());
+        range.setText(next.label());
         syncing = false;
         if (!next.equals(query.blocks.getOrDefault(block, Range.any))) {
             query.block(block, next);

@@ -63,8 +63,7 @@ final class HistoryDialog extends BaseDialog {
         var cell = buttons.button(lib.t("Undo", "撤销"), Icon.undo, undo);
         Management.undoHint(lib, cell.get());
         buttons.label(() -> summary(lib, false)).width(270).padLeft(8).ellipsis(true)
-            .labelAlign(Align.left).name("next-undo")
-            .tooltip(Management.hint(() -> summary(lib, true)));
+            .labelAlign(Align.left).name("next-undo").with(Dialogs::showOverflow);
         return cell;
     }
 

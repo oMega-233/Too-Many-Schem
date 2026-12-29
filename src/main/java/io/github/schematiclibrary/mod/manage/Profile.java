@@ -123,21 +123,23 @@ record Profile(Rules rules, int allowance) {
         void add(Table table, Library lib, String key, String title, Runnable changed) {
             table.add(title).left().color(Pal.accent).padRight(4);
             choice(table, key, InformationMode.IGNORE_ALL, changed,
-                lib.t("Skip", "全部忽略"), lib.t("Exclude these blocks", "不比较这类方块"));
+                lib.t("Skip", "全部忽略"), null);
             choice(table, key, InformationMode.IGNORE_CONTENT, changed,
                 lib.t("Blocks", "保留方块"),
-                lib.t("Keep the blocks but ignore text, code and links", "保留方块，忽略文字、代码与连接"));
+                lib.t("Ignore contents and links", "忽略内容与连接"));
             choice(table, key, InformationMode.KEEP, changed,
-                lib.t("Full", "全保留"), lib.t("Compare blocks and all their contents", "比较方块和全部内容"));
+                lib.t("Full", "全保留"), null);
             table.row();
         }
 
         private void choice(Table table, String key, InformationMode mode, Runnable changed, String label, String tip) {
-            table.button(label, Styles.flatTogglet, () -> {
+            var cell = table.button(label, Styles.flatTogglet, () -> {
                 selected = mode;
                 changed.run();
             }).name("review-" + key + "-" + mode).checked(b -> selected == mode)
-                .height(33).growX().pad(1).tooltip(tip).get().margin(2);
+                .height(33).growX().pad(1);
+            cell.get().margin(2);
+            if (tip != null) cell.tooltip(tip);
         }
     }
 

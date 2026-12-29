@@ -2,7 +2,7 @@ package io.github.schematiclibrary.mod.browse;
 
 import arc.util.Strings;
 import java.util.EnumSet;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** The same predicate drives the grid, Enter, and prospective block counts. */
+/** The same predicate drives the grid, Enter and batch selection. */
 final class BrowseQuery {
     private static final Pattern symbols = Pattern.compile("[`~!@#$%^&*()\\-_=+{}|;:'\",<.>/?]");
 
@@ -116,44 +116,24 @@ final class BrowseQuery {
         else blocks.put(block, range);
     }
 
-    int count(List<BrowseEntry> entries, String block, Range proposed) {
-        int n = 0;
-        for (var entry : entries) if (matches(entry, block, proposed)) n++;
-        return n;
-    }
-
-    /** All unselected blocks share the same candidate set. Exclusions count only
-     * enumerated layouts. A selected block must replace its own range in both counts. */
+    /** The library sets the slider scale. Only current matches light up unselected icons. */
     static final class Palette {
         final Map<String, Integer> maxima = new LinkedHashMap<>();
-        private final Map<String, Integer> present = new HashMap<>(), absent = new HashMap<>();
-        private int enumerated;
+        final Set<String> available = new HashSet<>();
 
-        Palette(BrowseQuery query, List<BrowseEntry> entries, List<BrowseEntry> matches) {
+        Palette(List<BrowseEntry> entries, List<BrowseEntry> matches) {
             for (var entry : entries) {
                 entry.counts.forEach((name, n) -> maxima.merge(name, n, Math::max));
             }
-            recount(query, entries, matches);
+            update(matches);
         }
 
-        void recount(BrowseQuery query, List<BrowseEntry> entries, List<BrowseEntry> matches) {
-            present.clear();
-            absent.clear();
-            enumerated = 0;
+        void update(List<BrowseEntry> matches) {
+            available.clear();
             for (var entry : matches) {
-                if (entry.enumerated) {
-                    enumerated++;
-                    for (String name : entry.counts.keySet()) present.merge(name, 1, Integer::sum);
-                }
-            }
-            for (String name : query.blocks.keySet()) {
-                present.put(name, query.count(entries, name, Range.present));
-                absent.put(name, query.count(entries, name, Range.absent));
+                if (entry.enumerated) available.addAll(entry.counts.keySet());
             }
         }
-
-        int including(String name) { return present.getOrDefault(name, 0); }
-        int excluding(String name) { return absent.getOrDefault(name, enumerated - including(name)); }
     }
 
     private boolean matchesText(BrowseEntry entry) {
@@ -162,9 +142,7 @@ final class BrowseQuery {
         return false;
     }
 
-    boolean matches(BrowseEntry entry) { return matches(entry, null, Range.any); }
-
-    private boolean matches(BrowseEntry entry, String replacing, Range proposed) {
+    boolean matches(BrowseEntry entry) {
         if (searching() && !matchesText(entry)) return false;
         for (var tag : tags.entrySet()) {
             if (!entry.enumerated || entry.tags.contains(tag.getKey()) != tag.getValue()) return false;
@@ -174,9 +152,9 @@ final class BrowseQuery {
                 && !(rotate && fits(entry.height, entry.width))) return false;
         }
         for (var condition : blocks.entrySet()) {
-            if (!condition.getKey().equals(replacing) && !entry.contains(condition.getKey(), condition.getValue())) return false;
+            if (!entry.contains(condition.getKey(), condition.getValue())) return false;
         }
-        return proposed.equals(Range.any) || entry.contains(replacing, proposed);
+        return true;
     }
 
     private boolean fits(int w, int h) {
