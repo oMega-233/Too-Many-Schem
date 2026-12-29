@@ -13,6 +13,8 @@ import arc.scene.ui.TextButton.TextButtonStyle;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import io.github.schematiclibrary.mod.browse.BrowseQuery.Range;
+import java.util.function.Consumer;
+import mindustry.gen.Icon;
 import mindustry.gen.Tex;
 import mindustry.ui.Styles;
 
@@ -60,14 +62,18 @@ final class FilterButtons {
         label.parent.addChild(slash);
     }
 
-    static void blocks(Table strip, BrowseQuery query, Runnable changed) {
+    static void blocks(Table strip, BrowseQuery query, Consumer<String> edit, Runnable changed) {
         query.blocks.forEach((key, range) -> {
             boolean absent = Range.absent.equals(range);
-            String text = BlockPicker.name(key) + (absent ? "" : " " + range.label()) + " ×";
-            strip.button(text, absent ? excluded : Styles.togglet, () -> {
-                query.blocks.remove(key);
-                changed.run();
-            }).checked(true).name("filter-" + key);
+            String text = BlockPicker.name(key) + (absent ? "" : " " + range.label());
+            strip.table(absent ? Tex.buttonRed : Tex.button, chip -> {
+                chip.margin(0);
+                chip.button(b -> b.add(text).padLeft(8), Styles.emptyi, () -> edit.accept(key)).height(36).name("filter-" + key);
+                chip.button(Icon.cancelSmall, Styles.emptyi, () -> {
+                    query.blocks.remove(key);
+                    changed.run();
+                }).size(32).padRight(4).name("remove-filter-" + key);
+            });
         });
     }
 }

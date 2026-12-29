@@ -118,10 +118,12 @@ final class BrowseQuery {
 
     /** The library sets the slider scale. Only current matches light up unselected icons. */
     static final class Palette {
+        private final int total;
         final Map<String, Integer> maxima = new LinkedHashMap<>();
         final Set<String> available = new HashSet<>();
 
         Palette(List<BrowseEntry> entries, List<BrowseEntry> matches) {
+            total = entries.size();
             for (var entry : entries) {
                 entry.counts.forEach((name, n) -> maxima.merge(name, n, Math::max));
             }
@@ -130,6 +132,10 @@ final class BrowseQuery {
 
         void update(List<BrowseEntry> matches) {
             available.clear();
+            if (matches.size() == total) {
+                available.addAll(maxima.keySet());
+                return;
+            }
             for (var entry : matches) {
                 if (entry.enumerated) available.addAll(entry.counts.keySet());
             }

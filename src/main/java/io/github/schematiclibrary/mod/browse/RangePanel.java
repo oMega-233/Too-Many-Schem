@@ -14,6 +14,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import mindustry.Vars;
 import mindustry.gen.Icon;
+import mindustry.graphics.Pal;
 import mindustry.ui.Styles;
 
 /** Live block filter with a separate, unbounded detent past the largest finite value. */
@@ -36,6 +37,7 @@ final class RangePanel extends Table {
         icon = bar.image().size(28).padRight(6).get();
         bar.add(lib.t("[accent]LMB[] include · [accent]RMB[] exclude", "[accent]左键[]包含 · [accent]右键[]排除"))
             .fontScale(.8f).growX();
+        bar.image(Icon.pencilSmall).size(20).color(Pal.accent).visible(this::typing);
         row();
         var bounds = table().growX().get();
         bounds.defaults().height(34).pad(2);
@@ -49,13 +51,11 @@ final class RangePanel extends Table {
         table(t -> {
             t.defaults().height(34).growX().uniformX().pad(1);
             t.button("≥", () -> change(new Range(proposed.min(), Range.unlimited)))
-                .tooltip(lib.t("At least the lower value", "不低于下限"));
+                .tooltip(lib.t("Keep the minimum and remove the maximum", "保留下限，取消上限"));
             t.button("≤", () -> change(new Range(0, proposed.max() == Range.unlimited ? proposed.min() : proposed.max())))
                 .tooltip(lib.t("At most the upper value", "不超过上限"));
             t.button("=", () -> change(new Range(proposed.min(), proposed.min())))
                 .name("range-exact").tooltip(lib.t("Exactly the lower value", "正好等于下限"));
-            t.button("∞", () -> change(new Range(proposed.min(), Range.unlimited)))
-                .tooltip(lib.t("Remove the upper limit", "取消上限"));
             t.button(Icon.cancel, Styles.emptyi, () -> clear.accept(block))
                 .name("clear-range").tooltip(lib.t("Clear this filter", "清除此条件"));
         }).growX();
@@ -63,6 +63,11 @@ final class RangePanel extends Table {
         high.moved(n -> slide(false, n == high.getMaxValue() ? Range.unlimited : (int)n));
         wheel(low, true);
         wheel(high, false);
+    }
+
+    void focusLower() {
+        min.requestKeyboard();
+        min.selectAll();
     }
 
     boolean typing() { return min.hasKeyboard() || max.hasKeyboard(); }

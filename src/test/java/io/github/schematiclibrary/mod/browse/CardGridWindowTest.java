@@ -25,7 +25,10 @@ class CardGridWindowTest {
     void fitsCardsToTheAvailablePaneWidth() {
         assertEquals(1, CardGrid.columns(0));
         assertEquals(4, CardGrid.columns(1000));
-        assertEquals(2, CardGrid.columns(1000 - 314));
+        assertEquals(3, CardGrid.columns(1000 - 314));
+        assertEquals(2, CardGrid.columns(655));
+        assertEquals(656f, CardGrid.paneWidth(686));
+        assertEquals(864f, CardGrid.paneWidth(1000));
     }
 
     @Test

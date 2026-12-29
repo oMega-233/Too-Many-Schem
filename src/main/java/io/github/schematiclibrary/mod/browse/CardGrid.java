@@ -169,8 +169,15 @@ final class CardGrid extends WidgetGroup {
         pane.updateVisualScroll();
     }
 
+    // Keep the scrollbar next to the last column, independent of the result count.
+    private static final int scrollGutter = 32;
+
     static int columns(float available) {
-        return Math.max(1, (int)(available / 230f));
+        return Math.max(1, (int)((available - scrollGutter) / columnWidth));
+    }
+
+    static float paneWidth(float available) {
+        return Math.min(available, columns(available) * columnWidth + scrollGutter);
     }
 
     @Override

@@ -25,6 +25,10 @@ final class BrowseIndex {
         this.lookup = lookup;
     }
 
+    void prepare(SchematicInput input, Schematic schematic) {
+        revisions.put(input, resolve(input, schematic));
+    }
+
     void replace(List<SchematicInput> files) {
         replace(files, List.of(), ignored -> null);
     }

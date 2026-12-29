@@ -47,11 +47,10 @@ public final class Browser {
     private final BrowseIndex index;
     private final BrowseQuery query;
     private final boolean local;
-    private final Runnable changed = () -> index(false);
     private final List<BrowseEntry> rows;
     private final TagBar tags;
     private ScrollPane pane;
-    private TextField search, maxWidth, maxHeight;
+    private TextField search;
     private Label count;
     private Table body, chips;
     private BlockPicker.Results content;
@@ -63,7 +62,7 @@ public final class Browser {
     private boolean showPicker;
     private boolean nativeChange, extracting, submit, open;
     private volatile int extractionSession;
-    private int nativeRows;
+    private int nativeRows, prepared;
     private float scroll;
     private SchematicInput justSaved;
 
@@ -129,14 +128,17 @@ public final class Browser {
 
     private Browser(Library lib) {
         this(lib, Vars.ui.schematics, null);
+        StockBrowser.install(Vars.ui.schematics, this::buildShell);
+        lib.onChange(() -> {
+            prepared = 0;
+            if (open) index(false);
+        });
         dialog.shown(() -> {
             tags.restoreDefaults();
             open = true;
             mount();
-            lib.onChange(changed);
             lib.reopen();
         });
-        dialog.hidden(() -> lib.removeListener(changed));
         Events.on(Details.Saved.class, event -> {
             if (!open) return;
             justSaved = event.input();
@@ -149,7 +151,19 @@ public final class Browser {
         });
         Events.run(EventType.Trigger.update, () -> {
             if (open) update();
+            else if (prepared < lib.inputs().size()) prepareEntries();
         });
+    }
+
+    // Decoding labels and counting tiles touches host content. Spread that work
+    // over idle frames, and let replace() resolve any missing revisions on open.
+    private void prepareEntries() {
+        var inputs = lib.inputs();
+        long end = System.nanoTime() + 1_000_000L;
+        do {
+            var input = inputs.get(prepared++);
+            index.prepare(input, lib.nativeFor(input));
+        } while (prepared < inputs.size() && System.nanoTime() < end);
     }
 
     /** Management supplies the snapshot and extra card actions. No native hooks or global event handlers. */
@@ -164,25 +178,44 @@ public final class Browser {
 
     private void mountFiles(Snapshot actions) {
         open = true;
-        var bar = dialog.cont.table().growX().padBottom(4).get();
-        dialog.cont.row();
-        bar.image(Icon.zoom);
-        search = bar.field("", ignored -> searchChanged()).name("library-search").growX().get();
-        search.setMessageText("@schematic.search");
-        search.setProgrammaticChangeEvents(false);
-        search.clicked(KeyCode.mouseRight, () -> {
-            search.clearText();
-            searchChanged();
-        });
-        var tagRow = dialog.cont.table().growX().height(42).get().left();
-        dialog.cont.row();
-        tagRow.add("@schematic.tags").padRight(4);
-        tags.mount(tagRow.pane(Styles.noBarPane, t -> {}).height(42).scrollY(false).growX().get());
-        pane = dialog.cont.pane(t -> {}).scrollX(false).grow().get();
+        tags.mount(buildShell());
         grid = new CardGrid(lib, pane, actions);
         mountControls();
         content.name = actions.compact() ? "additions-grid" : "target-grid";
         dialog.shown(this::focus);
+    }
+
+    /** Construct the stock search and tag rows with an empty viewport for CardGrid. */
+    private ScrollPane buildShell() {
+        if (local) {
+            dialog.cont.clear();
+            dialog.cont.top();
+        }
+        var bar = dialog.cont.table().growX().padBottom(4).get();
+        dialog.cont.row();
+        bar.image(Icon.zoom);
+        if (local) {
+            search = Reflect.get(SchematicsDialog.class, dialog, "searchField");
+            bar.add(search).growX();
+        } else {
+            search = bar.field("", ignored -> searchChanged()).name("library-search").growX().get();
+            search.setMessageText("@schematic.search");
+            search.setProgrammaticChangeEvents(false);
+            search.clicked(KeyCode.mouseRight, () -> {
+                search.clearText();
+                searchChanged();
+            });
+        }
+        var tagRow = dialog.cont.table().growX().height(42).get().left();
+        dialog.cont.row();
+        tagRow.add("@schematic.tags").padRight(4);
+        var tagPane = tagRow.pane(Styles.noBarPane, t -> {}).height(42).scrollY(false).fillX();
+        if (local) {
+            tagRow.button(Icon.pencilSmall, () -> Reflect.invoke(SchematicsDialog.class, dialog,
+                "showAllTags", new Object[0])).size(42).pad(2).tooltip("@schematic.edittags");
+        }
+        pane = dialog.cont.pane(t -> {}).scrollX(false).grow().get();
+        return tagPane.get();
     }
 
     public void replace(List<SchematicInput> files) {
@@ -228,13 +261,9 @@ public final class Browser {
                 fitNavigation(showPicker ? BlockPalette.panelWidth * picker.scaleX : 0);
             }
         };
-        // The host owns the tag row immediately above the results. Keep the size
-        // controls and active filters together when the sidebar is collapsed.
         body = new Table();
-        body.table(filters -> {
-            dimensions(filters);
-            chips = filters.table().left().growX().minWidth(0).padLeft(10).get();
-        }).name("library-filters").growX().padLeft(10).padRight(6).padBottom(4).row();
+        chips = body.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(6).get();
+        body.row();
         body.add(content).grow();
         Cell<?> slot = dialog.cont.getCell(pane);
         slot.setElement(body);
@@ -288,6 +317,7 @@ public final class Browser {
         if (!mounting) scroll = pane.getScrollY();
         nativeRows = Vars.schematics.all().size;
         index.replace(lib.inputs(), Vars.schematics.all(), lib::input);
+        prepared = lib.inputs().size();
         tags.syncNative();
         apply(false);
     }
@@ -384,10 +414,10 @@ public final class Browser {
                 });
         }).padLeft(8).padRight(8);
         // Keep the native search field wide enough to type into on a small window.
-        boolean wrap = Core.graphics.getWidth() < Scl.scl(local ? (lib.history() ? 1060 : 905) : 570);
+        boolean wrap = Core.graphics.getWidth() < Scl.scl(local ? (lib.history() ? 1140 : 965) : 570);
         if (wrap) row.row();
         var actions = row.table().growX().colspan(wrap ? 3 : 1).get();
-        count = actions.add("").padLeft(6).padRight(4).growX().get();
+        count = actions.add("").padLeft(6).padRight(12).growX().get();
         if (lib.filters()) {
             actions.button(Icon.filter, Styles.emptyTogglei, () -> {
                 scroll = pane.getScrollY();
@@ -395,15 +425,15 @@ public final class Browser {
                 showResults();
                 apply(false);
                 if (!showPicker) focus();
-            }).name("toggle-block-filter").size(42).checked(b -> showPicker)
+            }).name("toggle-block-filter").size(42).padRight(6).checked(b -> showPicker)
                 .tooltip(lib.t("Block filter", "方块筛选"));
         }
         if (local && lib.history()) archiveChoice(lib, actions);
-        actions.defaults().size(42);
+        actions.defaults().size(42).padLeft(4);
         actions.button(Icon.eraser, Styles.emptyi, this::reset).tooltip(lib.t("Reset all filters", "重置全部筛选"));
         if (local) {
             actions.button(Icon.refresh, Styles.emptyi, () -> lib.refresh()).tooltip(lib.t("Refresh files", "刷新文件"));
-            actions.button(Icon.paste, Styles.emptyi, () -> ClipboardPreview.show(lib))
+            actions.button(Icon.paste, Styles.emptyi, () -> ClipboardPreview.show(lib)).padLeft(12)
                 .tooltip(lib.t("Preview clipboard", "预览剪贴板"));
             if (lib.editor()) {
                 actions.button(Icon.add, Styles.emptyi, () -> Details.show(lib, null, null))
@@ -412,8 +442,13 @@ public final class Browser {
             if (lib.history()) {
                 Management.undoHint(lib, actions.button(Icon.undo, Styles.emptyi, () -> lib.undo(() -> {})).get());
             }
-            actions.button(lib.t("Batch", "批量操作"), Icon.downOpen, Styles.flatTogglet, 18f, this::toggleBatch)
-                .name("batch-toggle").width(130).checked(b -> selection != null)
+            actions.button(button -> {
+                button.margin(0);
+                button.add(lib.t("Batch", "批量操作")).padRight(8);
+                button.image(Icon.downOpenSmall).size(20).update(icon ->
+                    icon.setDrawable(selection == null ? Icon.downOpenSmall : Icon.upOpenSmall));
+            }, Styles.flatTogglet, this::toggleBatch)
+                .name("batch-toggle").width(132).padLeft(12).checked(b -> selection != null)
                 .disabled(b -> selection == null && batchResults.isEmpty());
         }
     }
@@ -447,18 +482,6 @@ public final class Browser {
         grid.selecting(selection);
         showResults();
         dialog.requestKeyboard();
-    }
-
-    private void dimensions(Table actions) {
-        actions.add(lib.t("Max", "最大")).padRight(4);
-        maxWidth = dimensionField(actions, query.width, true);
-        actions.add(" × ");
-        maxHeight = dimensionField(actions, query.height, false);
-        actions.button(Icon.rotate, Styles.clearTogglei, () -> {
-            query.rotate = !query.rotate;
-            apply(true);
-        }).checked(b -> query.rotate).name("size-rotate").size(40)
-            .tooltip(lib.t("Allow a quarter turn", "允许旋转 90°"));
     }
 
     private void showResults() {
@@ -534,10 +557,6 @@ public final class Browser {
     private void reset() {
         query.clear();
         tags.restoreDefaults();
-        if (maxWidth != null) {
-            maxWidth.clearText();
-            maxHeight.clearText();
-        }
         if (!open) return;
         search.setText("");
         if (local) Reflect.set(SchematicsDialog.class, dialog, "search", "");
@@ -551,38 +570,14 @@ public final class Browser {
         if (query.blocks.isEmpty()) return;
         chips.pane(Styles.noBarPane, strip -> {
             strip.left().defaults().height(36).padRight(3);
-            FilterButtons.blocks(strip, query, () -> apply(true));
-        }).height(40).growX().scrollY(false);
-        chips.button(Icon.cancel, Styles.emptyi, () -> {
-            query.blocks.clear();
-            apply(true);
-        }).size(38).tooltip(lib.t("Clear blocks", "清空方块"));
-    }
-
-    private TextField dimensionField(Table row, int value, boolean horizontal) {
-        var field = row.field(value == 0 ? "" : String.valueOf(value), input -> size(input, horizontal))
-            .name(horizontal ? "size-width" : "size-height").width(76).height(38)
-            .maxTextLength(6).valid(Browser::dimension)
-            .tooltip(horizontal ? lib.t("Maximum occupied width", "最大占用宽度") :
-                lib.t("Maximum occupied height", "最大占用高度")).get();
-        field.setMessageText(horizontal ? lib.t("W", "宽") : lib.t("H", "高"));
-        field.setProgrammaticChangeEvents(false);
-        field.clicked(KeyCode.mouseRight, () -> {
-            field.clearText();
-            size("", horizontal);
-        });
-        return field;
-    }
-
-    private static boolean dimension(String value) {
-        return value.isEmpty() || value.matches("[1-9][0-9]{0,5}");
-    }
-
-    private void size(String value, boolean horizontal) {
-        if (!dimension(value)) return;
-        int max = value.isEmpty() ? 0 : Integer.parseInt(value);
-        if (horizontal) query.width = max;
-        else query.height = max;
-        apply(true);
+            FilterButtons.blocks(strip, query, key -> {
+                if (!showPicker) {
+                    showPicker = true;
+                    showResults();
+                    picker.refresh(filter(false));
+                }
+                picker.pin(key);
+            }, () -> apply(true));
+        }).height(BlockPicker.chipHeight).growX().scrollY(false);
     }
 }

@@ -43,6 +43,24 @@ class BrowseIndexTest {
     }
 
     @Test
+    void openingDuringPreparationReusesOnlyCurrentFilesAndCompletesTheIndex() throws IOException {
+        var first = file("first", "Factory", "graphite-press");
+        var old = file("other", "Old", "graphite-press");
+        var revised = file("other", "Revised", "unloader");
+        var pending = file("last", "Factory", "unloader");
+        var filter = new BrowseIndex(catalog, name -> null, false);
+        filter.prepare(first, null);
+        filter.prepare(old, null);
+        assertTrue(filter.rows.isEmpty());
+        var prepared = filter.entry(first);
+        filter.replace(List.of(first, revised, pending));
+        assertSame(prepared, filter.entry(first));
+        assertNull(filter.entry(old));
+        filter.query.block("unloader", BrowseQuery.Range.present);
+        assertEquals(List.of(revised, pending), visible(filter));
+    }
+
+    @Test
     void differentViewsAndRevisionsWithTheSamePathDoNotShareConditionsOrCounts() throws IOException {
         var original = file("same", "Factory", "unloader");
         var replacement = file("same", "Factory", "missing-mod-block");

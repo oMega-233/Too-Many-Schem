@@ -29,6 +29,7 @@ import mindustry.graphics.Pal;
 import mindustry.world.Block;
 
 final class BlockPicker extends Table {
+    static final int chipHeight = 40;
     private static final int headerPadding = 8;
     private final Library lib;
     private final BrowseQuery query;
@@ -67,7 +68,7 @@ final class BlockPicker extends Table {
         palette = new BlockPalette(lib, () -> planet, this::selectPlanet);
         palette.footer.image().color(Pal.gray).height(BlockPalette.divider).growX().colspan(2).row();
         palette.footer.label(() -> removal ? lib.t("Selected  ", "已选  ") + query.blocks.size() : query.blocks.isEmpty() ? lib.t("No conditions", "未设条件")
-            : query.blocks.size() + lib.t(" conditions", " 个条件")).color(Pal.accent).left().padLeft(6).growX();
+            : query.blocks.size() + lib.t(query.blocks.size() == 1 ? " condition" : " conditions", " 个条件")).color(Pal.accent).left().padLeft(6).growX();
         palette.footer.button(Icon.eraser, Styles.emptyi, () -> {
             pinned = null;
             query.blocks.clear();
@@ -101,6 +102,12 @@ final class BlockPicker extends Table {
         changed.run();
     }
 
+    void pin(String key) {
+        pinned = key;
+        showRange(key);
+        editor.focusLower();
+    }
+
     private void removeFilter(String key) {
         query.blocks.remove(key);
         pinned = query.blocks.isEmpty() ? null : query.blocks.lastEntry().getKey();
@@ -121,7 +128,11 @@ final class BlockPicker extends Table {
         }
         header.visible = key != null;
         if (key == null && editor.typing()) Core.scene.setKeyboardFocus(null);
-        if (key != null) editor.bind(key, options.maxima.getOrDefault(key, 0), query.blocks.getOrDefault(key, Range.any));
+        if (key != null) showRange(key);
+    }
+
+    private void showRange(String key) {
+        editor.bind(key, options.maxima.getOrDefault(key, 0), query.blocks.getOrDefault(key, Range.any));
     }
 
     private void selectPlanet(int choice) {
@@ -162,7 +173,9 @@ final class BlockPicker extends Table {
                 float menuHeight = menu == null ? 0 : menu.getPrefHeight();
                 float minimum = menuHeight + (picker == null ? 0 : Scl.scl(BlockPalette.panelHeight
                     + BlockPalette.cellSize + BlockPalette.divider + headerPadding + RangePanel.panelHeight));
-                float scale = Math.min(1f, Math.min((getWidth() - Scl.scl(240)) / width, getHeight() / minimum));
+                // Keep the palette stationary when the first chip takes a row above the grid.
+                float room = getHeight() - (picker != null && picker.query.blocks.isEmpty() ? Scl.scl(chipHeight) : 0);
+                float scale = Math.min(1f, Math.min((getWidth() - Scl.scl(240)) / width, room / minimum));
                 scale = Math.max(0.1f, scale);
                 if (menu != null) {
                     menu.setBounds(getWidth() - width, getHeight() - menuHeight, width, menuHeight);
@@ -178,7 +191,9 @@ final class BlockPicker extends Table {
                 }
                 reserve = width * scale + Scl.scl(4);
             }
-            grid.setBounds(0, 0, getWidth() - reserve, getHeight());
+            float space = getWidth() - reserve;
+            float paneWidth = CardGrid.paneWidth(space / Scl.scl()) * Scl.scl();
+            grid.setBounds((space - paneWidth) / 2, 0, paneWidth, getHeight());
         }
     }
 
@@ -312,7 +327,7 @@ final class BlockPicker extends Table {
                 return;
             }
 
-            Runnable pin = () -> pinned = key;
+            Runnable pin = () -> pin(key);
             Runnable include = () -> {
                 if (activeIcon) pin.run();
                 else if (query.blocks.containsKey(key)) removeFilter(key);
