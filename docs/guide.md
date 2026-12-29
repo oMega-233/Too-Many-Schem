@@ -20,11 +20,11 @@ Try checking **Mlog** and searching for `drawflush` to find schematics that use 
 
 **1. Pick a block.** The panel starts open at bottom right. Use the funnel at the top to bring it back. Results must match all active filters.
 
-![Left-click a block to require it, right-click to exclude it with a red border, or hold to set a count. Above the blocks you can limit size, search and switch planets.](quick/en/filter.png)
+![Set size limits below the tags. Use the funnel to toggle the palette. Left-click to require a block or right-click to exclude it with a red frame.](quick/en/filter.png)
 
-**2. Hold to set a range.** Hold the left mouse button on Titanium Conveyor. Set **At least** to 20 and **At most** to 30. For exactly 20, click **=**.
+**2. Set a range.** Hover to preview. Click to filter and keep the controls open. To adjust a range, click a selected icon or hold a block in the palette. For Titanium Conveyor, drag the sliders or enter 20 and 30. Click **=** for exactly 20.
 
-![Type values or drag the sliders. The count updates to 4 of 14. Clear removes this filter.](quick/en/range.png)
+![Click a selected icon to edit its range. The X in the quantity controls removes that filter.](quick/en/range.png)
 
 ## Batch actions
 

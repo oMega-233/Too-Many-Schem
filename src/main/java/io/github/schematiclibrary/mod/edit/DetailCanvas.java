@@ -11,6 +11,7 @@ import arc.scene.ui.layout.WidgetGroup;
 import arc.scene.ui.layout.Scl;
 import arc.util.Align;
 import io.github.schematiclibrary.mod.Dialogs;
+import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.compare.Transform;
 import mindustry.Vars;
 import mindustry.graphics.Pal;
@@ -253,11 +254,12 @@ final class DetailCanvas extends WidgetGroup {
     }
 
     private void pick() {
-        if (hover == null || block(hover) == null) return;
+        var type = hover == null ? null : block(hover);
+        if (type == null || !Library.playerBlock(type)) return;
         var sample = hover;
         cancel();
         configs.pick(sample, draft.state());
-        building = block(sample);
+        building = type;
         view.hud.palette.picked(building);
         refresh();
     }

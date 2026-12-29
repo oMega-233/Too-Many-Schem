@@ -6,6 +6,7 @@ import arc.struct.Seq;
 import arc.struct.StringMap;
 import arc.util.I18NBundle;
 import io.github.mindustrysim.MschSchematic;
+import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import java.io.IOException;
@@ -17,6 +18,7 @@ import mindustry.core.ContentLoader;
 import mindustry.game.Schematic;
 import mindustry.game.Schematic.Stile;
 import mindustry.world.Block;
+import mindustry.world.meta.BuildVisibility;
 import org.junit.jupiter.api.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,6 +39,21 @@ class NativeBrowseTest {
         Core.bundle = bundle;
         Vars.content = content;
         Vars.headless = headless;
+    }
+
+    @Test void playerPaletteUsesBuildVisibilityWithoutBorrowingTheOpenMapsRules() {
+        var block = new Block("fixture");
+        for (var visibility : List.of(BuildVisibility.hidden, BuildVisibility.debugOnly,
+                BuildVisibility.editorOnly, BuildVisibility.worldProcessorOnly)) {
+            block.buildVisibility = visibility;
+            assertFalse(Library.playerBlock(block));
+        }
+        for (var visibility : List.of(BuildVisibility.shown, BuildVisibility.sandboxOnly, BuildVisibility.campaignOnly)) {
+            block.buildVisibility = visibility;
+            assertTrue(Library.playerBlock(block));
+        }
+        block.placeablePlayer = false;
+        assertFalse(Library.playerBlock(block));
     }
 
     @Test void nativeTitleMatchingTheFilenameIsSearchableUntilOriginalTagsProveItIsAFallback() throws IOException {

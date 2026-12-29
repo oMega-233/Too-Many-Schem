@@ -23,9 +23,10 @@ Back up your schematics before your first bulk edit or merge. Keep the
 
 Open **Schematics** as usual. Search by name, description or tag. Enable **Messages**
 or **Mlog** to look inside message blocks or processor code.
-In the block palette, left-click to require a block, right-click to exclude it,
-or hold to set a quantity range. Use the pencil beside the tags to hide a tag
-by default. Click the red tag to show its schematics until you reopen or reset.
+Left-click a block to require it or right-click to exclude it. Hold a block or
+click its selected icon to adjust the count above the palette.
+Use the pencil beside the tags to hide a tag by default. Click the red tag to
+show its schematics until you reopen or reset.
 
 ![Schematic browser with tags, search scopes, size limits and block filters](screenshots/browser.png)
 

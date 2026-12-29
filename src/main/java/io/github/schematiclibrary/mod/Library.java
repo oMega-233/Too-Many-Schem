@@ -81,13 +81,19 @@ public final class Library implements AutoCloseable {
         return Core.bundle.get("database-tag." + category.name());
     }
 
+    /** Include sandbox and campaign tools across maps, but exclude editor and world-logic privileges. */
+    public static boolean playerBlock(Block block) {
+        return block.placeablePlayer && block.canBeBuilt()
+            && block.buildVisibility != BuildVisibility.editorOnly
+            && block.buildVisibility != BuildVisibility.worldProcessorOnly;
+    }
+
     /** The full build menu in content order, independent of research and the current map. */
     public List<Block> blocks(Category category, int planet) {
         var selected = planet == 2 ? null : planet == 0 ? Planets.serpulo : Planets.erekir;
         List<Block> result = new ArrayList<>();
         for (Block block : Vars.content.blocks()) {
-            if (!block.placeablePlayer || block.buildVisibility == BuildVisibility.hidden
-                    || block.buildVisibility == BuildVisibility.debugOnly) continue;
+            if (!playerBlock(block)) continue;
             if (category != null && block.category != category) continue;
             if (!block.isOnPlanet(selected)) continue;
             result.add(block);

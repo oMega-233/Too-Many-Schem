@@ -34,7 +34,7 @@ final class BrowseQuery {
     }
 
     final Map<String, Boolean> tags = new LinkedHashMap<>();
-    final Map<String, Range> blocks = new LinkedHashMap<>();
+    final LinkedHashMap<String, Range> blocks = new LinkedHashMap<>();
     private String rawText = "", text = "", name = "";
     int width, height;
     boolean rotate = true;

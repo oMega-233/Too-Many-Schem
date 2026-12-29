@@ -12,6 +12,7 @@ import arc.scene.ui.Dialog;
 import arc.scene.ui.Label;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.TextField;
+import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import arc.util.Align;
@@ -52,7 +53,7 @@ public final class Browser {
     private ScrollPane pane;
     private TextField search, maxWidth, maxHeight;
     private Label count;
-    private Table chips;
+    private Table body, chips;
     private BlockPicker.Results content;
     private List<BrowseEntry> batchResults = List.of();
     private BatchSelection selection;
@@ -227,8 +228,16 @@ public final class Browser {
                 fitNavigation(showPicker ? BlockPalette.panelWidth * picker.scaleX : 0);
             }
         };
-        arc.scene.ui.layout.Cell<?> body = dialog.cont.getCell(pane);
-        body.setElement(content);
+        // The host owns the tag row immediately above the results. Keep the size
+        // controls and active filters together when the sidebar is collapsed.
+        body = new Table();
+        body.table(filters -> {
+            dimensions(filters);
+            chips = filters.table().left().growX().minWidth(0).padLeft(10).get();
+        }).name("library-filters").growX().padLeft(10).padRight(6).padBottom(4).row();
+        body.add(content).grow();
+        Cell<?> slot = dialog.cont.getCell(pane);
+        slot.setElement(body);
         showResults();
         ((Table)search.parent).marginLeft(10);
         ((Table)search.parent).getCell(search).minWidth(0).padLeft(8);
@@ -251,7 +260,7 @@ public final class Browser {
 
     private void update() {
         // setup() rebuilds both scroll panes on resize and on stock imports.
-        if (content.parent != dialog.cont) {
+        if (body.parent != dialog.cont) {
             scroll = pane.getScrollY();
             nativeChange |= nativeRows != Vars.schematics.all().size;
             mount();
@@ -291,6 +300,11 @@ public final class Browser {
         if (!query.matches(entry)) {
             Vars.ui.showInfoFade(lib.t("Saved. Hidden by the current filters.", "已保存，当前筛选条件隐藏了这张蓝图。"));
         }
+    }
+
+    private void blockChanged() {
+        picker.updateFilters(filter(true));
+        rebuildChips();
     }
 
     private void apply(boolean queryChanged) {
@@ -383,12 +397,6 @@ public final class Browser {
                 if (!showPicker) focus();
             }).name("toggle-block-filter").size(42).checked(b -> showPicker)
                 .tooltip(lib.t("Block filter", "方块筛选"));
-        } else {
-            actions.button(Icon.resize, Styles.emptyi, () -> {
-                var menu = new Popup();
-                dimensions(menu.cont);
-                menu.showAt(actions.find("size-filter"));
-            }).name("size-filter").size(42).tooltip(lib.t("Maximum size", "最大尺寸"));
         }
         if (local && lib.history()) archiveChoice(lib, actions);
         actions.defaults().size(42);
@@ -408,8 +416,6 @@ public final class Browser {
                 .name("batch-toggle").width(130).checked(b -> selection != null)
                 .disabled(b -> selection == null && batchResults.isEmpty());
         }
-        row.row();
-        chips = row.table().colspan(wrap ? 3 : 4).left().growX().get();
     }
 
     private void toggleBatch() {
@@ -456,11 +462,10 @@ public final class Browser {
     }
 
     private void showResults() {
-        if (showPicker && picker == null) picker = new BlockPicker(lib, query, rows, () -> apply(true), this::dimensions);
+        if (showPicker && picker == null) picker = new BlockPicker(lib, query, rows, this::blockChanged);
         content.show(pane, showPicker ? picker : null, batchMenu);
         // Dialog defaults to 3 units of padding on both its stack and content cells.
-        var body = dialog.cont.getCell(content);
-        body.padRight(showPicker ? -3 - dialog.getMarginRight() / Scl.scl() : 3)
+        dialog.cont.getCell(body).padRight(showPicker ? -3 - dialog.getMarginRight() / Scl.scl() : 3)
             .padBottom(showPicker ? -3 - dialog.getMarginBottom() / Scl.scl() : 3);
     }
 
@@ -529,7 +534,6 @@ public final class Browser {
     private void reset() {
         query.clear();
         tags.restoreDefaults();
-        if (picker != null) picker.clearSearch();
         if (maxWidth != null) {
             maxWidth.clearText();
             maxHeight.clearText();

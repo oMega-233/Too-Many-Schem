@@ -4,72 +4,83 @@ import arc.Core;
 import arc.scene.Element;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
-import arc.scene.ui.Label;
+import arc.scene.ui.Image;
 import arc.scene.ui.Slider;
 import arc.scene.ui.TextField;
 import arc.scene.ui.layout.Table;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.browse.BrowseQuery.Range;
-import mindustry.graphics.Pal;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import mindustry.Vars;
+import mindustry.gen.Icon;
 import mindustry.ui.Styles;
 
 /** Live block filter with a separate, unbounded detent past the largest finite value. */
-final class RangeDialog extends Browser.Popup {
-    private final BrowseQuery query;
-    private final String block;
-    private final Slider low, high;
+final class RangePanel extends Table {
+    static final int panelHeight = 146;
+    private final Slider low = new Slider(0, 1, 1, false), high = new Slider(0, 2, 1, false);
     private final TextField min, max;
-    private final Label range;
-    private Range proposed;
+    private final Image icon;
+    private final BiConsumer<String, Range> changed;
+    private String block;
+    private Range proposed = Range.any;
+    private int maximum;
     private boolean syncing;
-    private final Runnable changed;
 
-    RangeDialog(Library lib, String block, int maximum, BrowseQuery query, Runnable accepted) {
-        changed = accepted;
-        this.query = query;
-        this.block = block;
-        proposed = query.blocks.getOrDefault(block, Range.any);
-        int limit = Math.max(1, Math.max(maximum, Math.max(proposed.min(), proposed.max() == Range.unlimited ? 0 : proposed.max())));
-        low = new Slider(0, limit, 1, false);
-        high = new Slider(0, limit + 1, 1, false);
+    RangePanel(Library lib, BiConsumer<String, Range> changed, Consumer<String> clear) {
+        this.changed = changed;
         min = field(true);
         max = field(false);
-        cont.table(bar -> {
-            var type = mindustry.Vars.content.block(block);
-            if (type != null) bar.image(type.uiIcon).size(24).padRight(6);
-            bar.add(BlockPicker.name(block)).color(Pal.accent).left().growX().minWidth(0).ellipsis(true);
-        }).growX().row();
-        Table bounds = cont.table().get();
-        bounds.defaults().pad(5);
-        bounds.add(lib.t("At least", "至少"));
-        bounds.add(low).width(225);
-        bounds.add(min).width(88).row();
-        bounds.add(lib.t("At most", "最多"));
-        bounds.add(high).width(225);
-        bounds.add(max).width(88);
-        cont.row();
-        cont.table(t -> {
-            t.defaults().size(76, 46).pad(2);
+        var bar = table().growX().padBottom(3).get();
+        icon = bar.image().size(28).padRight(6).get();
+        bar.add(lib.t("[accent]LMB[] include · [accent]RMB[] exclude", "[accent]左键[]包含 · [accent]右键[]排除"))
+            .fontScale(.8f).growX();
+        row();
+        var bounds = table().growX().get();
+        bounds.defaults().height(34).pad(2);
+        bounds.add(lib.t("At least", "至少")).fontScale(.85f).left();
+        bounds.add(low).name("range-low").growX().minWidth(0);
+        bounds.add(min).name("range-min").width(72).row();
+        bounds.add(lib.t("At most", "最多")).fontScale(.85f).left();
+        bounds.add(high).name("range-high").growX().minWidth(0);
+        bounds.add(max).name("range-max").width(72);
+        row();
+        table(t -> {
+            t.defaults().height(34).growX().uniformX().pad(1);
             t.button("≥", () -> change(new Range(proposed.min(), Range.unlimited)))
                 .tooltip(lib.t("At least the lower value", "不低于下限"));
             t.button("≤", () -> change(new Range(0, proposed.max() == Range.unlimited ? proposed.min() : proposed.max())))
                 .tooltip(lib.t("At most the upper value", "不超过上限"));
             t.button("=", () -> change(new Range(proposed.min(), proposed.min())))
-                .tooltip(lib.t("Exactly the lower value", "正好等于下限"));
+                .name("range-exact").tooltip(lib.t("Exactly the lower value", "正好等于下限"));
             t.button("∞", () -> change(new Range(proposed.min(), Range.unlimited)))
                 .tooltip(lib.t("Remove the upper limit", "取消上限"));
-        }).row();
-        Table footer = cont.table().growX().get();
-        range = footer.add("").growX().left().pad(5).get();
-        footer.button(lib.t("Clear", "清除"), Styles.flatt, () -> {
-            change(Range.any);
-            hide();
-        }).name("clear-range").height(40);
+            t.button(Icon.cancel, Styles.emptyi, () -> clear.accept(block))
+                .name("clear-range").tooltip(lib.t("Clear this filter", "清除此条件"));
+        }).growX();
         low.moved(n -> slide(true, (int)n));
         high.moved(n -> slide(false, n == high.getMaxValue() ? Range.unlimited : (int)n));
         wheel(low, true);
         wheel(high, false);
-        change(proposed);
+    }
+
+    boolean typing() { return min.hasKeyboard() || max.hasKeyboard(); }
+    boolean dragging() { return low.isDragging() || high.isDragging(); }
+
+    /** Binding a hover preview must never apply a filter or reset a drag in progress. */
+    void bind(String key, int maximum, Range value) {
+        if (key.equals(block) && maximum == this.maximum && value.equals(proposed)) return;
+        block = key;
+        this.maximum = maximum;
+        var type = Vars.content.block(key);
+        if (type == null) icon.setDrawable(Icon.warning);
+        else icon.setDrawable(type.uiIcon);
+        int limit = Math.max(1, Math.max(maximum, value.max() == Range.unlimited ? value.min() : value.max()));
+        syncing = true;
+        low.setRange(0, limit);
+        high.setRange(0, limit + 1);
+        sync(value);
     }
 
     private TextField field(boolean lower) {
@@ -116,6 +127,12 @@ final class RangeDialog extends Browser.Popup {
     }
 
     private void change(Range next) {
+        if (next.equals(proposed)) return;
+        sync(next);
+        changed.accept(block, next);
+    }
+
+    private void sync(Range next) {
         proposed = next;
         syncing = true;
         int end = next.max() == Range.unlimited ? next.min() : next.max();
@@ -127,12 +144,7 @@ final class RangeDialog extends Browser.Popup {
         high.setValue(next.max() == Range.unlimited ? high.getMaxValue() : next.max());
         syncText(min, String.valueOf(next.min()));
         syncText(max, next.max() == Range.unlimited ? "" : String.valueOf(next.max()));
-        range.setText(next.label());
         syncing = false;
-        if (!next.equals(query.blocks.getOrDefault(block, Range.any))) {
-            query.block(block, next);
-            changed.run();
-        }
     }
 
     private static void syncText(TextField field, String text) {
