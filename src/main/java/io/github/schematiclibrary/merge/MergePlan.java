@@ -15,7 +15,9 @@ public final class MergePlan {
     private final Path directory;
     private final List<SchematicInput> original, incoming, identical;
     private final List<Conflict> conflicts;
-    private final Set<String> keepNew, excluded;
+    /** One decision per incoming revision. An absent decision leaves its conflicts open. */
+    public enum Decision { EXCLUDE, ADD, REPLACE }
+    private final Map<String, Decision> decisions;
     private final Set<String> keepExactNew;
 
     /** Cache only immutable revisions. File mutation checks still hash current bytes independently. */
@@ -81,14 +83,14 @@ public final class MergePlan {
             else fresh.add(input);
         }
         incoming = List.copyOf(fresh); identical = List.copyOf(same);
-        conflicts = List.of(); keepNew = Set.of(); excluded = Set.of(); keepExactNew = Set.of();
+        conflicts = List.of(); decisions = Map.of(); keepExactNew = Set.of();
     }
 
-    private MergePlan(MergePlan previous, List<Conflict> conflicts, Set<String> keepNew, Set<String> excluded,
+    private MergePlan(MergePlan previous, List<Conflict> conflicts, Map<String, Decision> decisions,
                       Set<String> keepExactNew) {
         directory = previous.directory; original = previous.original; incoming = previous.incoming;
         identical = previous.identical; this.conflicts = List.copyOf(conflicts);
-        this.keepNew = Set.copyOf(keepNew); this.excluded = Set.copyOf(excluded);
+        this.decisions = Map.copyOf(decisions);
         this.keepExactNew = Set.copyOf(keepExactNew);
     }
 
@@ -97,7 +99,7 @@ public final class MergePlan {
     public List<SchematicInput> incoming() { return incoming; }
     public List<SchematicInput> identical() { return identical; }
     public List<SchematicInput> additions() {
-        return incoming.stream().filter(input -> input.structurallyReadable() && !excluded.contains(input.id())).toList();
+        return incoming.stream().filter(input -> input.structurallyReadable() && decisions.get(input.id()) != Decision.EXCLUDE).toList();
     }
     public List<SchematicInput> replacements() {
         Set<String> ids = replacementIds();
@@ -112,27 +114,28 @@ public final class MergePlan {
     private Set<String> replacementIds() {
         Set<String> ids = new HashSet<>();
         for (Conflict conflict : conflicts)
-            if (keepNew.contains(conflict.incoming().id())
+            if (decisions.get(conflict.incoming().id()) == Decision.REPLACE
                 || conflict.extraBuildings() == 0 && keepExactNew.contains(conflict.incoming().id()))
                 ids.add(conflict.original().id());
         return ids;
     }
     public List<Conflict> pending() {
         Set<String> replaced = replacementIds();
-        return conflicts.stream().filter(c -> !excluded.contains(c.incoming().id())
-            && !keepNew.contains(c.incoming().id()) && !replaced.contains(c.original().id())
+        return conflicts.stream().filter(c -> !decisions.containsKey(c.incoming().id()) && !replaced.contains(c.original().id())
             && !(c.extraBuildings() == 0 && keepExactNew.contains(c.incoming().id()))).toList();
     }
     public int keptNewCount() {
-        Set<String> selected = new HashSet<>(keepNew); selected.addAll(keepExactNew); return selected.size();
+        return keepExactNew.size() + Collections.frequency(decisions.values(), Decision.REPLACE);
     }
-    public int keptOldCount() { return (int)excluded.stream().filter(id -> conflicts.stream()
-        .anyMatch(c -> c.incoming().id().equals(id))).count(); }
+    public int keptOldCount() {
+        return (int)conflicts.stream().map(c -> c.incoming().id())
+            .filter(id -> decisions.get(id) == Decision.EXCLUDE).distinct().count();
+    }
     public int unreadableCount() { return (int)incoming.stream().filter(i -> !i.structurallyReadable()).count(); }
 
     /** Apply explicit file decisions to the current comparison, never to an old conflict list. */
-    public MergePlan withChoices(Set<String> retained, Set<String> removed) {
-        return new MergePlan(this, conflicts, retained, removed, Set.of());
+    public MergePlan withChoices(Map<String, Decision> decisions) {
+        return new MergePlan(this, conflicts, decisions, Set.of());
     }
 
     public Map<String, Set<String>> matchingIds() {
@@ -146,11 +149,11 @@ public final class MergePlan {
     public MergePlan choose(String incomingId, boolean retainIncoming) {
         if (incoming.stream().noneMatch(input -> input.id().equals(incomingId)))
             throw new IllegalArgumentException("Not an incoming schematic: " + incomingId);
-        Set<String> selected = new HashSet<>(keepNew), removed = new HashSet<>(excluded);
-        Set<String> exact = new HashSet<>(keepExactNew); exact.remove(incomingId);
-        if (retainIncoming) { selected.add(incomingId); removed.remove(incomingId); }
-        else { selected.remove(incomingId); removed.add(incomingId); }
-        return new MergePlan(this, conflicts, selected, removed, exact);
+        var next = new HashMap<>(decisions);
+        next.put(incomingId, retainIncoming ? Decision.REPLACE : Decision.EXCLUDE);
+        Set<String> exact = new HashSet<>(keepExactNew);
+        exact.remove(incomingId);
+        return new MergePlan(this, conflicts, next, exact);
     }
 
     /** Only unresolved exact matches participate; near-only old files remain untouched. */
@@ -162,14 +165,16 @@ public final class MergePlan {
 
     /** Exclude each still-disputed exact incoming file once, even if it matches several originals. */
     public MergePlan keepAllExactOriginals() {
-        var removed = new HashSet<>(excluded);
-        if (!removed.addAll(pendingExactIncomingIds())) return this;
-        return new MergePlan(this, conflicts, keepNew, removed, keepExactNew);
+        var ids = pendingExactIncomingIds();
+        if (ids.isEmpty()) return this;
+        var next = new HashMap<>(decisions);
+        ids.forEach(id -> next.put(id, Decision.EXCLUDE));
+        return new MergePlan(this, conflicts, next, keepExactNew);
     }
 
     public MergePlan keepAllExactIncoming() {
         Set<String> selected = new HashSet<>(keepExactNew); selected.addAll(pendingExactIncomingIds());
-        return new MergePlan(this, conflicts, keepNew, excluded, selected);
+        return new MergePlan(this, conflicts, decisions, selected);
     }
 
     public MergePlan compared(MatchIndex.Result result) {
@@ -182,7 +187,7 @@ public final class MergePlan {
             addPairs(group, group, null, oldIds, files, pairs);
         for (MatchIndex.Near near : result.near())
             addPairs(near.smaller(), near.larger(), near, oldIds, files, pairs);
-        return new MergePlan(this, pairs, keepNew, excluded, keepExactNew);
+        return new MergePlan(this, pairs, decisions, keepExactNew);
     }
 
     private static void addPairs(MatchIndex.Group a, MatchIndex.Group b, MatchIndex.Near near,

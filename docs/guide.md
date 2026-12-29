@@ -84,7 +84,9 @@ Archiving one side takes effect immediately. Confirming **Keep right for exact**
 
 Main menu → **Database → Merge libraries**. Choose folders that are separate from each other. The target is on the left. The incoming library on the right stays read-only.
 
-![Keep exact originals records choices. Keep old skips the incoming file. Keep new archives matching originals at execution.](quick/en/merge.png)
+![Keep old skips the incoming file. Add directly keeps both. Keep new archives matching originals at execution.](quick/en/merge.png)
+
+**Add directly** resolves this incoming file and keeps both versions, even if you change rules or click **Keep exact originals** later. **Skip** only hides the pair and leaves it unresolved.
 
 You can still change rules or press **Ctrl+Z** to undo a choice. Review **Additions** before clicking **Merge**. Only confirmation writes files. **Unresolved pairs keep both copies.**
 

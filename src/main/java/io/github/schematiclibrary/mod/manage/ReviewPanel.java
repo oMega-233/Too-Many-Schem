@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 
@@ -53,7 +54,8 @@ final class ReviewPanel extends Table {
     private final MergeReview merge;
     private final Table differences = new Table();
     private final Library lib;
-    private final BiConsumer<Table, Boolean> action;
+    private final BiConsumer<Table, Boolean> archiveAction;
+    private final Consumer<Table> mergeActions;
     private final Table list = new Table();
     private final ScrollPane scroll = new ScrollPane(list.top());
     private final List<ReviewCanvas> canvases = new ArrayList<>();
@@ -66,9 +68,11 @@ final class ReviewPanel extends Table {
     private final Split pair = new Split(false);
     final Table progress = new Table();
 
-    ReviewPanel(Library lib, BiConsumer<Table, Boolean> action, MergeReview merge, Table rules, Table tasks, Table header) {
+    ReviewPanel(Library lib, BiConsumer<Table, Boolean> archiveAction, Consumer<Table> mergeActions,
+                MergeReview merge, Table rules, Table tasks, Table header) {
         this.lib = lib;
-        this.action = action;
+        this.archiveAction = archiveAction;
+        this.mergeActions = mergeActions;
         this.merge = merge;
         Table sidebar = new Table(Styles.black6, bar -> {
             bar.margin(6);
@@ -375,6 +379,7 @@ final class ReviewPanel extends Table {
         var aligned = ReviewCanvas.align(shownLeft, shownRight, lib.catalog());
         pair.show(showSide(true, aligned.left(), aligned.right()), aligned.right() == null ? null :
             showSide(false, aligned.right(), aligned.left()));
+        if (merge != null) differences.table(mergeActions::accept).growX().row();
         DifferenceSummary.show(differences, lib, aligned.left(), aligned.right(), merge);
         compact(pair);
         compact(differences);
@@ -434,7 +439,7 @@ final class ReviewPanel extends Table {
             }).growX().height(24).padLeft(6).padRight(6).row();
             if (canvas.available()) pane.add(canvas).grow().row();
             else pane.add(lib.t("Preview unavailable", "无法预览")).grow().row();
-            pane.table(actions -> action.accept(actions, first)).growX().pad(2f);
+            if (merge == null) pane.table(actions -> archiveAction.accept(actions, first)).growX().pad(2f);
         });
     }
 

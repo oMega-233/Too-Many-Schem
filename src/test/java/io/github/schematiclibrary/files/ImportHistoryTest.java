@@ -60,6 +60,31 @@ final class ImportHistoryTest {
         assertEquals(List.of("2", "0", "1", "0"), log.read().get(3).arguments());
     }
 
+    @Test void directAdditionDoesNotArchiveMatchesAndUndoOnlyRemovesTheCopy() throws Exception {
+        var old = Files.createDirectory(root.resolve("old"));
+        var external = Files.createDirectory(root.resolve("incoming"));
+        var data = Files.createDirectory(root.resolve("data"));
+        var first = input(Files.write(old.resolve("one.msch"), schematic("One", 0)));
+        var second = input(Files.write(old.resolve("two.msch"), schematic("Two", 1)));
+        var add = input(Files.write(external.resolve("new.msch"), schematic("New", 2)));
+        var initial = compared(external, List.of(first, second), List.of(add));
+        assertEquals(2, initial.pending().size());
+        var plan = initial.withChoices(Map.of(add.id(), MergePlan.Decision.ADD)).keepAllExactOriginals();
+        assertTrue(plan.pending().isEmpty());
+        assertTrue(plan.replacements().isEmpty());
+        assertEquals(List.of(add), plan.additions());
+        var history = new ImportHistory(data.resolve("import-history"),
+            new ArchiveService(data.resolve("archive-history")), new OperationLog(data.resolve("operations.jsonl")));
+        var record = history.commitMerge(plan, old, ArchiveMode.MOVE_TO_ARCHIVE_FOLDER).record();
+        assertTrue(record.archives().isEmpty());
+        var copy = old.resolve("incoming/new.msch");
+        assertArrayEquals(add.sourceBytes(), Files.readAllBytes(copy));
+        assertEquals(ArchiveStatus.UNDONE, history.undo(record.operationId()).status());
+        assertFalse(Files.exists(copy));
+        for (var file : List.of(first, second, add))
+            assertArrayEquals(file.sourceBytes(), Files.readAllBytes(file.source().orElseThrow()));
+    }
+
     @Test void identicalExistingFilenameIsNotMistakenForAnImportDuringRestartUndo() throws Exception {
         Path library = Files.createDirectory(root.resolve("library")), external = Files.createDirectory(root.resolve("external"));
         Path data = Files.createDirectory(root.resolve("data"));

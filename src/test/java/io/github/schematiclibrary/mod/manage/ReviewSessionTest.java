@@ -1,6 +1,7 @@
 package io.github.schematiclibrary.mod.manage;
 
 import io.github.mindustrysim.MschSchematic;
+import io.github.schematiclibrary.merge.MergePlan.Decision;
 import io.github.schematiclibrary.compare.OrderedWork;
 import io.github.schematiclibrary.compare.ProjectionBuilder;
 import io.github.schematiclibrary.compare.Rules;
@@ -195,7 +196,7 @@ class ReviewSessionTest {
         var review = new MergeReview(null, () -> {});
         review.load(result.plan());
         assertEquals(1, review.pending().size());
-        review.keep(review.pending().getFirst().right().getFirst().file(), true);
+        review.choose(review.pending().getFirst().right().getFirst().file(), Decision.REPLACE);
         assertTrue(review.dirty());
         assertTrue(review.pending().isEmpty());
         review.undo();
@@ -232,7 +233,7 @@ class ReviewSessionTest {
         review.keepExactOriginals();
         assertTrue(review.dirty());
         assertTrue(review.canCommit());
-        review.keep(review.pending().getFirst().right().getFirst().file(), false);
+        review.choose(review.pending().getFirst().right().getFirst().file(), Decision.EXCLUDE);
         assertTrue(review.pending().isEmpty());
         review.undo();
         assertEquals(2, review.pending().size());
@@ -241,6 +242,35 @@ class ReviewSessionTest {
         assertEquals(6, review.pending().size());
         assertArrayEquals(exact.rawBytes(), Files.readAllBytes(exact.source().orElseThrow()));
         assertArrayEquals(first.rawBytes(), Files.readAllBytes(first.source().orElseThrow()));
+    }
+
+    @Test void directAdditionSurvivesNewMatchesAndBulkChoicesUntilUndone() throws Exception {
+        var old = Files.createDirectory(root.resolve("old"));
+        var incoming = Files.createDirectory(root.resolve("incoming"));
+        var a = wall("old/a", 1);
+        var b = file("old/b", tile("copper-wall", 1, 1, null, 0, 0), tile("copper-wall", 2, 1, null, 0, 0));
+        var add = wall("incoming/add", 3);
+        var target = new Source(old, List.of(a, b));
+        var source = new Source(incoming, List.of(add));
+        var review = new MergeReview(null, () -> {});
+        review.load(session.run(new Job(), target, source, null, Rules.defaults(), 0).plan());
+        assertEquals(1, review.pending().size());
+        review.choose(add, Decision.ADD);
+        assertTrue(review.dirty());
+        assertTrue(review.pending().isEmpty());
+        var wider = session.run(new Job(), target, source, null, Rules.defaults(), 1).plan();
+        assertFalse(review.load(wider, true));
+        assertTrue(review.pending().isEmpty());
+        review.keepExactOriginals();
+        assertTrue(review.canCommit());
+        review.choose(add, Decision.EXCLUDE);
+        assertFalse(review.canCommit());
+        review.undo();
+        assertTrue(review.canCommit());
+        assertTrue(review.pending().isEmpty());
+        review.undo();
+        assertFalse(review.dirty());
+        assertEquals(2, review.pending().size());
     }
 
     @Test void recomparePreservesExclusionsAndNeverExpandsAnApprovedReplacement() throws Exception {
@@ -256,8 +286,8 @@ class ReviewSessionTest {
         var wider = session.run(new Job(), target, source, null, Rules.defaults(), 1).plan();
         var review = new MergeReview(null, () -> {});
         review.load(exact);
-        review.keep(skip, false);
-        review.keep(add, true);
+        review.choose(skip, Decision.EXCLUDE);
+        review.choose(add, Decision.REPLACE);
         review.load(exact);
         assertTrue(review.pending().isEmpty());
         review.load(wider, false);

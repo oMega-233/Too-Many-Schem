@@ -4,6 +4,7 @@ import arc.scene.ui.TextButton;
 import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Table;
 import io.github.schematiclibrary.merge.MergePlan;
+import io.github.schematiclibrary.merge.MergePlan.Decision;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.browse.Browser;
@@ -15,7 +16,7 @@ import mindustry.ui.dialogs.BaseDialog;
 
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -28,9 +29,8 @@ import static io.github.schematiclibrary.mod.manage.Management.literal;
 final class MergeReview {
     private final Library lib;
     private final Runnable changed;
-    // Exclusions name the exact files selected, even for a bulk action. A replacement
-    // additionally pins all originals the player agreed to archive.
-    private record Choice(Set<String> excluded, String retained, Set<String> originals, Supplier<String> description) {}
+    // Only replacements are conditional on the exact set of approved originals.
+    private record Choice(Decision action, Set<String> ids, Set<String> originals, Supplier<String> description) {}
     private final ArrayDeque<Choice> history = new ArrayDeque<>();
     private MergePlan plan;
     private List<Row> pending = List.of();
@@ -55,23 +55,22 @@ final class MergeReview {
 
     boolean load(MergePlan next, boolean complete) {
         boolean reset = false;
-        if (complete && dirty()) {
+        if (complete && history.stream().anyMatch(c -> c.action == Decision.REPLACE)) {
             var matches = next.matchingIds();
-            reset = history.removeIf(choice -> choice.retained != null
-                && !choice.originals.equals(matches.get(choice.retained)));
+            reset = history.removeIf(choice -> choice.action == Decision.REPLACE
+                && !choice.originals.equals(matches.get(choice.ids.iterator().next())));
         }
         update(next);
         return reset;
     }
 
     private void update(MergePlan value) {
-        var excluded = new HashSet<String>();
-        var retained = new HashSet<String>();
+        var decisions = new HashMap<String, Decision>();
+        // Newest first, so excluding a planned addition also cancels any replacement.
         for (Choice choice : history) {
-            excluded.addAll(choice.excluded);
-            if (choice.retained != null && !excluded.contains(choice.retained)) retained.add(choice.retained);
+            for (String id : choice.ids) decisions.putIfAbsent(id, choice.action);
         }
-        plan = value.withChoices(retained, excluded);
+        plan = value.withChoices(decisions);
         pending = plan.pending().stream().map(Row::conflict).toList();
         additions = plan.additions();
         replacements = plan.replacements().size();
@@ -102,13 +101,16 @@ final class MergeReview {
         changed.run();
     }
 
-    void keep(SchematicInput incoming, boolean keepNew) {
-        var originals = keepNew ? replacementsFor(incoming).stream().map(SchematicInput::id).collect(Collectors.toSet())
+    void choose(SchematicInput incoming, Decision action) {
+        var originals = action == Decision.REPLACE
+            ? replacementsFor(incoming).stream().map(SchematicInput::id).collect(Collectors.toSet())
             : Set.<String>of();
         var path = plan.directory().relativize(incoming.source().orElseThrow());
-        var choice = new Choice(keepNew ? Set.of() : Set.of(incoming.id()), keepNew ? incoming.id() : null,
-            originals, () -> (keepNew ? lib.t("Keep incoming", "保留传入") : lib.t("Exclude", "排除"))
-                + "  " + literal(path));
+        var choice = new Choice(action, Set.of(incoming.id()), originals, () -> switch (action) {
+            case EXCLUDE -> lib.t("Exclude", "排除");
+            case ADD -> lib.t("Add directly", "直接加入");
+            case REPLACE -> lib.t("Keep incoming", "保留传入");
+        } + "  " + literal(path));
         if (originals.size() > 1) {
             Vars.ui.showConfirm(lib.t("Archive all matching originals on commit?", "合并时归档匹配的全部原库蓝图？")
                 + "  × " + originals.size(), () -> apply(choice));
@@ -118,7 +120,7 @@ final class MergeReview {
     void keepExactOriginals() {
         var ids = plan.pendingExactIncomingIds();
         if (ids.isEmpty()) return;
-        apply(new Choice(ids, null, Set.of(), () -> lib.t("Keep library copies", "完全重复组全留库内") + "  × " + ids.size()));
+        apply(new Choice(Decision.EXCLUDE, ids, Set.of(), () -> lib.t("Keep library copies", "完全重复组全留库内") + "  × " + ids.size()));
     }
 
     String summary() {
@@ -167,7 +169,7 @@ final class MergeReview {
             roots(cont, target);
             cont.label(MergeReview.this::summary).wrap().growX().pad(8f).row();
             browser = Browser.files(lib, this, true, file -> preview(file, target), editable ? file -> {
-                keep(file, false);
+                choose(file, Decision.EXCLUDE);
                 replace();
             } : null);
             addCloseButton();

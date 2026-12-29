@@ -10,6 +10,7 @@ import io.github.schematiclibrary.files.ArchiveMode;
 import io.github.schematiclibrary.files.ImportHistory.PartialWrite;
 import io.github.schematiclibrary.files.MergeTargetException;
 import io.github.schematiclibrary.files.LibraryFilesStore.Change;
+import io.github.schematiclibrary.merge.MergePlan.Decision;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Job;
@@ -123,7 +124,7 @@ final class ReviewDialog extends BaseDialog {
         right.marginLeft(6).marginRight(4);
         right.table(this::header).growX().row();
         if (clipboard == null) right.table(this::archiveControls).growX().padTop(7).row();
-        panel = new ReviewPanel(lib, this::actions, merge, rules, tasks, right);
+        panel = new ReviewPanel(lib, this::archiveAction, this::mergeActions, merge, rules, tasks, right);
         panel.touchable(() -> writing ? Touchable.disabled : Touchable.childrenOnly);
         panel.progress.visible(() -> job != null);
         panel.progress.label(this::stage).color(Pal.accent).padBottom(10).colspan(2).row();
@@ -416,18 +417,25 @@ final class ReviewDialog extends BaseDialog {
         dialog.show();
     }
 
-    private void actions(Table actions, boolean first) {
+    private void archiveAction(Table actions, boolean first) {
         if (clipboard != null) return;
-        if (merge != null) {
-            var file = panel.results.side(false).file();
-            actions.button(first ? lib.t("Keep old", "保留原库") : lib.t("Keep new", "保留传入"),
-                () -> merge.keep(file, !first)).disabled(b -> !canWrite()).growX().height(46f);
-        } else {
-            var file = panel.results.side(first).file();
-            actions.button(first ? lib.t("Archive left", "归档左图") : lib.t("Archive right", "归档右图"),
-                Icon.trash, () -> archive(List.of(file)))
-                .disabled(b -> !canWrite()).growX().height(46f);
-        }
+        var file = panel.results.side(first).file();
+        actions.button(first ? lib.t("Archive left", "归档左图") : lib.t("Archive right", "归档右图"),
+            Icon.trash, () -> archive(List.of(file)))
+            .disabled(b -> !canWrite()).growX().height(46f);
+    }
+
+    private void mergeActions(Table actions) {
+        var file = panel.results.side(false).file();
+        actions.defaults().growX().uniformX().height(46f).pad(2f);
+        actions.button(lib.t("Keep old", "保留原库"), () -> merge.choose(file, Decision.EXCLUDE))
+            .disabled(b -> !canWrite());
+        actions.button(lib.t("Add directly", "直接加入"), () -> merge.choose(file, Decision.ADD))
+            .name("merge-add").disabled(b -> !canWrite())
+            .tooltip(lib.t("Add on merge without replacing any originals. Changing rules keeps this choice.",
+                "合并时加入这张蓝图，不替换原件。更改规则后仍保留此选择。"));
+        actions.button(lib.t("Keep new", "保留传入"), () -> merge.choose(file, Decision.REPLACE))
+            .disabled(b -> !canWrite());
     }
 
     private void undo() {
