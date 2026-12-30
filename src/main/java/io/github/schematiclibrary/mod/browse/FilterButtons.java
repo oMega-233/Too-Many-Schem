@@ -7,15 +7,17 @@ import arc.graphics.g2d.Lines;
 import arc.input.KeyCode;
 import arc.scene.Element;
 import arc.scene.event.Touchable;
-import mindustry.graphics.Pal;
 import arc.scene.ui.TextButton;
 import arc.scene.ui.TextButton.TextButtonStyle;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
+import arc.util.Scaling;
 import io.github.schematiclibrary.mod.browse.BrowseQuery.Range;
 import java.util.function.Consumer;
+import mindustry.Vars;
 import mindustry.gen.Icon;
 import mindustry.gen.Tex;
+import mindustry.graphics.Pal;
 import mindustry.ui.Styles;
 
 /** Change only the native frame. Never recolor a block icon or rewrite a tag. */
@@ -67,10 +69,15 @@ final class FilterButtons {
     static void blocks(Table strip, BrowseQuery query, Consumer<String> edit, Runnable changed) {
         query.blocks.forEach((key, range) -> {
             boolean absent = Range.absent.equals(range);
-            String text = BlockPicker.name(key) + (absent ? "" : " " + range.label());
+            var block = Vars.content.block(key);
+            String name = block == null ? key : block.localizedName;
             strip.table(absent ? Tex.buttonRed : Tex.button, chip -> {
                 chip.margin(0);
-                chip.button(b -> b.add(text).padLeft(8), Styles.emptyi, () -> edit.accept(key)).height(36).name("filter-" + key);
+                chip.button(b -> {
+                    b.marginLeft(8);
+                    if (block != null) b.image(block.uiIcon).scaling(Scaling.fit).size(22).padRight(5);
+                    b.add(absent ? name : name + " " + range.label());
+                }, Styles.emptyi, () -> edit.accept(key)).height(36).name("filter-" + key);
                 chip.button(Icon.cancelSmall, Styles.emptyi, () -> {
                     query.blocks.remove(key);
                     changed.run();

@@ -247,11 +247,6 @@ final class BlockPicker extends Table {
         }
     }
 
-    static String name(String key) {
-        var block = Vars.content.block(key);
-        return block == null ? key : block.localizedName;
-    }
-
     void refresh(List<BrowseEntry> matches) {
         if (!query.blocks.containsKey(pinned)) pinned = query.blocks.isEmpty() ? null : query.blocks.lastEntry().getKey();
         options = new BrowseQuery.Palette(rows, matches);
