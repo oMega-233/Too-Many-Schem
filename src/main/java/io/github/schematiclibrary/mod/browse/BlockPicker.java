@@ -42,7 +42,6 @@ final class BlockPicker extends Table {
     private final boolean removal;
     private final HiddenFilters hidden;
     private final Table selected = new Table();
-    private final Table header = new Table(Tex.buttonEdge2);
     private final RangePanel editor;
     private String pinned;
     private final Set<Category> marked = new LinkedHashSet<>();
@@ -86,6 +85,16 @@ final class BlockPicker extends Table {
         // Anchor the editor to the planet tabs. Extra rows of selected blocks
         // scroll above it, so a drag never moves the slider under the pointer.
         editor = removal ? null : new RangePanel(lib, this::select, this::removeFilter);
+        var header = new Table(Tex.buttonEdge2) {
+            @Override protected void drawBackground(float x, float y) {
+                // Keep menu text from showing through the translucent preview, inside the bevel.
+                if (pinned == null && BlockPicker.this.parent instanceof Results results && results.menu != null) {
+                    float inset = Scl.scl(headerInset / 2f);
+                    Styles.black.draw(x + inset, y, width - inset, height - inset);
+                }
+                super.drawBackground(x, y);
+            }
+        };
         header.margin(headerInset).marginBottom(BlockPalette.divider);
         header.pane(Styles.smallPane, selected.left()).scrollX(false).growX().minHeight(0).row();
         if (editor != null) {
@@ -93,7 +102,7 @@ final class BlockPicker extends Table {
         }
         update(() -> {
             if (editor == null) header.visible = !query.blocks.isEmpty();
-            else updateEditor();
+            else updateEditor(header);
         });
         var idle = new Table().bottom();
         idle.add(new Table(Tex.buttonEdge2)).name("block-idle").growX().height(BlockPalette.idleHeight);
@@ -126,7 +135,7 @@ final class BlockPicker extends Table {
         changed.run();
     }
 
-    private void updateEditor() {
+    private void updateEditor(Table header) {
         if (editor.dragging() || options == null) return;
         String key = pinned;
         Element over = Core.scene.getHoverElement();
@@ -138,10 +147,9 @@ final class BlockPicker extends Table {
                 }
             }
         }
-        if (header.visible != (key != null)) {
-            header.visible = key != null;
-            parent.invalidate();
-        }
+        // A transient preview may cover the menu, but must not intercept clicks on it.
+        header.visible = key != null;
+        header.touchable = pinned == null ? Touchable.disabled : Touchable.childrenOnly;
         if (key == null && editor.typing()) Core.scene.setKeyboardFocus(null);
         if (key != null) showRange(key);
     }
@@ -192,26 +200,15 @@ final class BlockPicker extends Table {
         private static final int baseHeight = BlockPalette.panelHeight + BlockPalette.divider;
         private static final int fullHeight = baseHeight + headerPadding + RangePanel.panelHeight + BlockPalette.cellSize;
 
-        enum Header { IDLE, HOVER, PINNED }
-
-        // Work in UI units. Column positions always use the ordinary browser scale.
-        record Fit(float normal, float palette, float menu) {
-            static Fit measure(float widthLimit, float height, float menuHeight, boolean filtered, Header state) {
+        // Only persistent controls reserve space. The hover preview floats above the menu.
+        record Fit(float normal, float sidebar) {
+            static Fit measure(float widthLimit, float height, float menuHeight, boolean filtered, boolean pinned) {
                 // Reserve a chip row for stable columns and slider drags, not for an idle menu.
                 float room = height - (filtered ? 0 : chipHeight);
                 float normal = Math.max(.1f, Math.min(widthLimit, room / fullHeight));
-                if (menuHeight == 0) return new Fit(normal, normal, normal);
-
-                float available = state == Header.PINNED ? room : height;
-                float fixed = state == Header.PINNED ? fullHeight : baseHeight + BlockPalette.idleHeight;
-                float scale = Math.clamp(available / (fixed + menuHeight), .1f, normal);
-                // A hover must never move its own target. Fit just the menu above the preview.
-                float menu = scale;
-                if (state == Header.HOVER) {
-                    float preview = fullHeight - (filtered ? 0 : BlockPalette.cellSize);
-                    menu = Math.clamp((height - preview * scale) / menuHeight, .1f, scale);
-                }
-                return new Fit(normal, scale, menu);
+                float available = pinned ? room : height;
+                float fixed = pinned ? fullHeight : baseHeight + BlockPalette.idleHeight;
+                return new Fit(normal, Math.clamp(available / (fixed + menuHeight), .1f, normal));
             }
         }
 
@@ -221,28 +218,27 @@ final class BlockPicker extends Table {
                 float width = Scl.scl(BlockPalette.panelWidth);
                 float menuHeight = menu == null ? 0 : menu.getPrefHeight();
                 float limit = Math.min(1f, (getWidth() - Scl.scl(240)) / width);
-                float menuScale;
+                float scale;
                 if (picker != null) {
-                    var state = picker.pinned != null ? Header.PINNED : picker.header.visible ? Header.HOVER : Header.IDLE;
                     var fit = Fit.measure(limit, getHeight() / Scl.scl(), menuHeight / Scl.scl(),
-                        !picker.query.blocks.isEmpty(), state);
-                    menuScale = fit.menu;
+                        !picker.query.blocks.isEmpty(), picker.pinned != null);
+                    scale = fit.sidebar;
                     reserve = width * fit.normal;
-                    float height = (getHeight() - menuHeight * menuScale) / fit.palette;
+                    float height = getHeight() / scale - menuHeight;
                     // The hidden range controls still participate in Arc's minimum table size.
                     picker.setBounds(getWidth() - width, 0, width, Math.max(Scl.scl(fullHeight), height));
                     picker.setOrigin(Align.bottomRight);
-                    picker.setTransform(fit.palette != 1f);
-                    picker.setScale(fit.palette);
+                    picker.setTransform(scale != 1f);
+                    picker.setScale(scale);
                 } else {
-                    menuScale = Math.max(.1f, Math.min(limit, getHeight() / menuHeight));
-                    reserve = width * menuScale;
+                    scale = Math.max(.1f, Math.min(limit, getHeight() / menuHeight));
+                    reserve = width * scale;
                 }
                 if (menu != null) {
                     menu.setBounds(getWidth() - width, getHeight() - menuHeight, width, menuHeight);
                     menu.setOrigin(Align.topRight);
-                    menu.setTransform(menuScale != 1f);
-                    menu.setScale(menuScale);
+                    menu.setTransform(scale != 1f);
+                    menu.setScale(scale);
                 }
                 reserve += Scl.scl(4);
             }

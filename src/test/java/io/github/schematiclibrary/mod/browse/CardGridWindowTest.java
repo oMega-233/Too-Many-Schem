@@ -2,7 +2,6 @@ package io.github.schematiclibrary.mod.browse;
 
 import arc.input.KeyCode;
 import io.github.schematiclibrary.mod.browse.BlockPicker.Results.Fit;
-import io.github.schematiclibrary.mod.browse.BlockPicker.Results.Header;
 import io.github.schematiclibrary.mod.browse.CardGrid.Window;
 import org.junit.jupiter.api.Test;
 
@@ -36,24 +35,22 @@ class CardGridWindowTest {
     @Test
     void batchUsesFreeSpaceBeforeResizingThePalette() {
         // 1280x800 with the search and tag rows visible.
-        var normal = Fit.measure(1, 654, 0, false, Header.IDLE);
-        var batch = Fit.measure(1, 654, 208, false, Header.IDLE);
-        assertEquals(new Fit(1, 1, 1), normal);
+        var normal = Fit.measure(1, 654, 0, false, false);
+        var batch = Fit.measure(1, 654, 208, false, false);
+        assertEquals(new Fit(1, 1), normal);
         assertEquals(normal, batch);
-        var hover = Fit.measure(1, 654, 208, false, Header.HOVER);
-        assertEquals(batch.palette(), hover.palette());
-        assertTrue(hover.menu() * 208 + 458 * hover.palette() <= 654);
-        assertEquals(normal, Fit.measure(1, 740, 208, true, Header.PINNED));
+        // At 720p the preview covers the last action, but neither control should shrink.
+        assertEquals(normal, Fit.measure(1, 574, 208, false, false));
+        assertEquals(normal, Fit.measure(1, 740, 208, true, true));
     }
 
     @Test
     void pinnedMenuClearsTheSliderAndKeepsColumnsStableAcrossTheFirstFilter() {
-        var before = Fit.measure(1, 654, 208, false, Header.PINNED);
-        var after = Fit.measure(1, 614, 208, true, Header.PINNED);
+        var before = Fit.measure(1, 654, 208, false, true);
+        var after = Fit.measure(1, 614, 208, true, true);
         assertEquals(before, after);
         assertEquals(1f, after.normal());
-        assertEquals(614f / (504 + 208), after.palette());
-        assertEquals(after.palette(), after.menu());
+        assertEquals(614f / (504 + 208), after.sidebar());
     }
 
     @Test
