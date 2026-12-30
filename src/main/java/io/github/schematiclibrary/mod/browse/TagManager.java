@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 
 /** Compact editor for the game's ordered list. Creation still uses the stock dialogs. */
 final class TagManager extends BaseDialog {
+    private final Library lib;
     private final SchematicsDialog stock;
     private final Seq<String> tags;
     private final HiddenFilters hidden;
@@ -42,6 +43,7 @@ final class TagManager extends BaseDialog {
 
     TagManager(SchematicsDialog stock, Library lib, HiddenFilters hidden, Consumer<String> toggle, Consumer<String> filter) {
         super("@schematic.edittags");
+        this.lib = lib;
         this.stock = stock;
         this.hidden = hidden;
         this.toggle = toggle;
@@ -94,19 +96,24 @@ final class TagManager extends BaseDialog {
             String name = tags.get(i);
             var card = new TagCard(i, name);
             var handle = card.handle;
-            handle.addListener(new Drag(name));
-            var label = handle.add(name).ellipsis(true).maxWidth(230).padLeft(7).padRight(5).get();
+            var drag = new Drag(name);
+            handle.addListener(drag);
+            var label = handle.add(name).ellipsis(true).maxWidth(230).padLeft(10).padRight(6).left().get();
             FilterButtons.mark(label, () -> hidden.contains(name));
             Dialogs.showOverflow(label);
-            var count = handle.add(String.valueOf(counts.getOrDefault(name, 0))).fontScale(.85f)
-                .name("tag-count-" + name).pad(5).get();
-            count.update(() -> count.setColor(count.hasMouse() ? Pal.accent : Pal.lightishGray));
             card.button(Icon.pencilSmall, Styles.emptyi, () -> Vars.ui.showTextInput("@schematic.renametag",
                 "@name", name, result -> edit(name, result))).size(32).tooltip("@schematic.renametag");
             card.button(Icon.trashSmall, Styles.emptyi, () -> Vars.ui.showConfirm("@schematic.tagdelconfirm",
                 () -> edit(name, null))).size(32).padRight(3).tooltip("@save.delete");
+            card.row();
+            int total = counts.getOrDefault(name, 0);
+            String suffix = lib.t(total == 1 ? " schematic" : " schematics", " 个蓝图");
+            var count = card.add(total + suffix).colspan(3).growX().pad(0, 10, 5, 10).fontScale(.85f)
+                .name("tag-count-" + name).get();
+            count.addListener(drag);
+            count.update(() -> count.setColor(count.hasMouse() ? Pal.accent : Pal.lightishGray));
             new HoldClick(card, KeyCode.mouseRight, () -> {}, () -> toggle.accept(name));
-            cards.add(card).height(44).pad(2);
+            cards.add(card).minWidth(150).height(72).pad(4);
         }
     }
 
@@ -119,7 +126,7 @@ final class TagManager extends BaseDialog {
             this.index = index;
             name = tag;
             margin(0);
-            handle = table().name("move-tag-" + tag).growY().get();
+            handle = table().name("move-tag-" + tag).grow().left().get();
             update(() -> setBackground(tag.equals(dragging) || hasMouse() ? Tex.buttonDown : Tex.button));
         }
 

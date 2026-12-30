@@ -30,6 +30,9 @@ final class TagBar {
     private final BrowseIndex index;
     private final BrowseQuery query;
     private final Runnable changed;
+    private static final float controlSize = 42;
+    private static final float helpMargin = 8;
+    static final float helpWidth = controlSize + 2 * helpMargin;
     private static final String expandKey = "schematic-library-tags-expanded";
     private static final String helpKey = "schematic-library-filter-help";
     private final HiddenFilters defaults;
@@ -57,11 +60,11 @@ final class TagBar {
             var pencil = new ImageButton(Icon.pencilSmall);
             pencil.name = "edit-tags";
             pencil.clicked(() -> new TagManager(stock, lib, defaults, this::toggle, this::showTag).show());
-            if (old == null) row.add(pencil).size(42).pad(2).tooltip("@schematic.edittags");
+            if (old == null) row.add(pencil).size(controlSize).pad(2).tooltip("@schematic.edittags");
             else row.getCell(old).setElement(pencil);
         }
         var arrow = new ImageButton(Icon.downOpen, Styles.emptyTogglei);
-        row.add(arrow).name("expand-tags").size(42).checked(b -> expanded);
+        row.add(arrow).name("expand-tags").size(controlSize).checked(b -> expanded);
         new HoldClick(arrow, KeyCode.mouseLeft, () -> expand(false), () -> expand(true));
     }
 
@@ -82,10 +85,10 @@ final class TagBar {
         var overlay = new Table().top().right();
         overlay.setFillParent(true);
         overlay.touchable = Touchable.childrenOnly;
-        overlay.marginRight(8);
+        overlay.marginRight(helpMargin);
         var info = new Button(Styles.togglet);
-        info.image(Icon.infoSmall).size(20);
-        overlay.add(info).name("filter-help").size(36).right().padTop(2).row();
+        info.image(Icon.infoSmall);
+        overlay.add(info).name("filter-help").size(controlSize).right().padTop(2).row();
         String message = lib.t("""
             [accent]LMB[] to select
             [accent]RMB[] to exclude

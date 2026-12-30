@@ -150,6 +150,7 @@ public final class Browser {
         });
         Events.on(EventType.WorldLoadEvent.class, e -> {
             scroll = 0;
+            if (picker != null) picker.followMap(true);
             reset();
         });
         Events.run(EventType.Trigger.update, () -> {
@@ -261,7 +262,7 @@ public final class Browser {
             }
         };
         body = new Table();
-        chips = body.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(local ? 48 : 6).get();
+        chips = body.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(local ? TagBar.helpWidth : 6).get();
         body.row();
         body.add(content).grow();
         if (local) body.addChild(tags.help().visible(() -> selection == null));
@@ -488,6 +489,7 @@ public final class Browser {
 
     private void showResults() {
         if (showPicker && picker == null) picker = new BlockPicker(lib, query, rows, this::blockChanged, hiddenBlocks);
+        if (local && showPicker) picker.followMap(false);
         content.show(pane, showPicker ? picker : null, batchMenu);
         // Dialog defaults to 3 units of padding on both its stack and content cells.
         dialog.cont.getCell(body).padRight(showPicker ? -3 - dialog.getMarginRight() / Scl.scl() : 3)

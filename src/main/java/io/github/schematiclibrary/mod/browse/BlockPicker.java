@@ -48,7 +48,8 @@ final class BlockPicker extends Table {
     private final Set<Category> enabled = new LinkedHashSet<>();
     private BrowseQuery.Palette options;
     private Category category = Category.distribution;
-    private int planet;
+    private int planet, menuChoice, worldChoice = -1;
+    private boolean inGame;
 
     BlockPicker(Library lib, BrowseQuery query, List<BrowseEntry> rows, Runnable changed, HiddenFilters hidden) {
         this(lib, query, rows, changed, false, hidden);
@@ -140,14 +141,22 @@ final class BlockPicker extends Table {
         editor.bind(key, options.maxima.getOrDefault(key, 0), query.blocks.getOrDefault(key, Range.any));
     }
 
-    private void selectPlanet(int choice) {
-        planet = choice;
-        if (lib.blocks(category, planet).isEmpty()) {
-            for (Category candidate : Category.all) if (!lib.blocks(candidate, planet).isEmpty()) {
-                category = candidate;
-                break;
-            }
+    /** Only the main browser follows the current map. Snapshots and erase drafts stay independent. */
+    void followMap(boolean newWorld) {
+        if (newWorld) worldChoice = -1;
+        inGame = Vars.state.isGame();
+        if (!inGame) planet = menuChoice;
+        else if (worldChoice >= 0) planet = worldChoice;
+        else {
+            var map = Vars.state.getPlanet();
+            planet = map == Planets.serpulo ? 0 : map == Planets.erekir ? 1 : 2;
         }
+    }
+
+    private void selectPlanet(int choice) {
+        if (inGame) worldChoice = choice;
+        else menuChoice = choice;
+        planet = choice;
         rebuildPalette(true);
     }
 
@@ -247,6 +256,7 @@ final class BlockPicker extends Table {
             if (i == 2) active = query.blocks.size();
             palette.tabs[i].setText(labels[i] + (active > 0 ? " · " + active : ""));
         }
+        if (!enabled.contains(category) && !enabled.isEmpty()) category = enabled.iterator().next();
         palette.categories(enabled, item -> {
             category = item;
             rebuild(true);

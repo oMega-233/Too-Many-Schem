@@ -5,9 +5,11 @@ import arc.scene.Element;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
 import arc.scene.ui.Image;
+import arc.scene.ui.Label;
 import arc.scene.ui.Slider;
 import arc.scene.ui.TextField;
 import arc.scene.ui.layout.Table;
+import arc.util.Scaling;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.browse.BrowseQuery.Range;
 import java.util.function.BiConsumer;
@@ -23,6 +25,7 @@ final class RangePanel extends Table {
     private final Slider low = new Slider(0, 1, 1, false), high = new Slider(0, 2, 1, false);
     private final TextField min, max;
     private final Image icon;
+    private final Label title;
     private final BiConsumer<String, Range> changed;
     private String block;
     private Range proposed = Range.any;
@@ -34,9 +37,8 @@ final class RangePanel extends Table {
         min = field(true);
         max = field(false);
         var bar = table().growX().padBottom(3).get();
-        icon = bar.image().size(28).padRight(6).get();
-        bar.add(lib.t("[accent]LMB[] include · [accent]RMB[] exclude", "[accent]左键[]包含 · [accent]右键[]排除"))
-            .fontScale(.8f).growX();
+        icon = bar.image().scaling(Scaling.fit).size(32).padRight(5).get();
+        title = bar.add("").name("range-block-name").growX().minWidth(0).ellipsis(true).left().get();
         bar.image(Icon.pencilSmall).size(20).color(Pal.accent).visible(this::typing);
         row();
         var bounds = table().growX().get();
@@ -79,6 +81,7 @@ final class RangePanel extends Table {
         block = key;
         this.maximum = maximum;
         var type = Vars.content.block(key);
+        title.setText(type == null ? key : type.localizedName);
         if (type == null) icon.setDrawable(Icon.warning);
         else icon.setDrawable(type.uiIcon);
         int limit = Math.max(1, Math.max(maximum, value.max() == Range.unlimited ? value.min() : value.max()));

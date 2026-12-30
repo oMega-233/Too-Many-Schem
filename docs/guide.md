@@ -20,11 +20,11 @@ Click the pencil and drag tags to reorder them. Click the arrow to expand or col
 
 ## Block filters
 
-**1. Pick a block.** The panel starts open at bottom right. Use the funnel at the top to bring it back. Results must match all active filters.
+**1. Pick a block.** The panel starts open at bottom right. Use the funnel at the top to bring it back. The tech tree follows the map until you switch tabs. Your choice lasts for that game. Results must match all active filters.
 
 ![Use the funnel to toggle the palette. Left-click to require a block or right-click to exclude it with a red frame.](quick/en/filter.png)
 
-**2. Set a range.** Hover to preview. Click to filter and keep the controls open. To adjust a range, click a selected icon or hold a block in the palette. For Titanium Conveyor, drag the sliders or enter 20 and 30. Click **=** for exactly 20.
+**2. Set a range.** Hover to see the block name. Click to filter and keep the controls open. To adjust a range, click a selected icon or hold a block in the palette. For Titanium Conveyor, drag the sliders or enter 20 and 30. Click **=** for exactly 20.
 
 ![Click a selected icon to edit its range. The X in the quantity controls removes that filter.](quick/en/range.png)
 
