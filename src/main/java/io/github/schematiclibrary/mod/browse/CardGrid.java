@@ -3,7 +3,6 @@ package io.github.schematiclibrary.mod.browse;
 import arc.Core;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
-import arc.graphics.g2d.Fill;
 import arc.graphics.g2d.Lines;
 import arc.input.KeyCode;
 import arc.math.geom.Intersector;
@@ -12,7 +11,6 @@ import arc.scene.event.InputListener;
 import arc.scene.ui.Button;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.TextField;
-import arc.scene.ui.layout.Cell;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Stack;
 import arc.scene.ui.layout.Table;
@@ -99,22 +97,14 @@ final class CardGrid extends WidgetGroup {
     }
 
     private float rowHeight() {
-        return Scl.scl(columnWidth + (selection == null ? actionHeight : 0));
+        return Scl.scl(columnWidth + actionHeight);
     }
 
     void selecting(BatchSelection next) {
-        if (selection == next) return;
-        float topRow = pane.getScrollY() / rowHeight();
         selection = next;
-        for (var card : visible.values()) card.updateMode();
-        bound = null;
-        invalidateHierarchy();
-        pane.validate();
-        pane.setScrollY(topRow * rowHeight());
-        pane.updateVisualScroll();
     }
 
-    /** Capture the stroke before a card can place the schematic or open a dialog. */
+    /** Start a stroke on a thumbnail. The action row keeps its normal clicks. */
     private final class Sweep extends InputListener {
         private float lastX, lastY;
         private boolean checked;
@@ -122,7 +112,7 @@ final class CardGrid extends WidgetGroup {
         @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
             if (selection == null || button != KeyCode.mouseLeft) return false;
             for (var card : visible.values()) {
-                if (x < card.x || x > card.x + card.getWidth() || y < card.y || y > card.y + card.getHeight()) continue;
+                if (x < card.x || x > card.x + card.getWidth() || y < card.y || y > card.y + Scl.scl(cardWidth)) continue;
                 navigating = false;
                 selected = card.index;
                 checked = !selection.checked(card.entry);
@@ -252,7 +242,7 @@ final class CardGrid extends WidgetGroup {
                 addChild(card);
             } else if (card.index != i) {
                 card.index = i;
-                if (selection != null) card.name = "batch-card-" + i;
+                card.name = "schematic-card-" + i;
             }
         }
         visible.values().removeIf(card -> {
@@ -326,7 +316,7 @@ final class CardGrid extends WidgetGroup {
     private final class Card extends Button {
         final BrowseEntry entry;
         final Schematic imageSource;
-        final Cell<Table> controls;
+        final SchematicImage image;
         int index;
 
         Card(int index) {
@@ -337,12 +327,12 @@ final class CardGrid extends WidgetGroup {
             getStyle().up = Tex.pane;
             top();
             margin(0);
-            controls = table().growX();
-            updateMode();
+            name = "schematic-card-" + index;
+            table(this::actions).growX().height(actionHeight);
             row();
             Stack preview = new Stack();
-            if (imageSource != null) {
-                var image = new SchematicImage(imageSource);
+            image = imageSource == null ? null : new SchematicImage(imageSource);
+            if (image != null) {
                 preview.add(image);
                 if (lib.displays() && entry.hasDisplay()) {
                     if (entry.input != null) preview.add(new DisplayOverlay(entry.input, image, false));
@@ -364,40 +354,18 @@ final class CardGrid extends WidgetGroup {
             });
         }
 
-        void updateMode() {
-            boolean batch = selection != null;
-            name = batch ? "batch-card-" + index : null;
-            controls.height(batch ? 0 : actionHeight);
-            Table bar = controls.get();
-            bar.visible = !batch;
-            if (!batch && bar.getChildren().isEmpty()) actions(bar);
-            invalidateHierarchy();
+        // SchematicImage normally forces gold on hover. In batch mode only selection is gold.
+        @Override public boolean isOver() {
+            return selection == null && super.isOver();
         }
 
         @Override public void draw() {
+            boolean checked = selection != null && selection.checked(entry);
+            if (image != null) image.borderColor = checked ? Pal.accent : Pal.gray;
             super.draw();
             boolean focused = navigating && CardGrid.this.hasKeyboard() && selected == index;
-            if (selection != null) {
-                boolean checked = selection.checked(entry);
-                if (!checked) {
-                    Draw.color(Color.black, .25f * parentAlpha);
-                    Fill.crect(x, y, width, height);
-                }
-                // SchematicImage normally uses gold for hover. In batch mode
-                // gold belongs exclusively to the selection, including on hover.
-                Color border = checked ? Pal.accent : isOver() ? Pal.lightishGray : Pal.gray;
-                Draw.color(border, parentAlpha);
-                Lines.stroke(Scl.scl(4));
-                Lines.rect(x, y, width, height);
-                if (focused) {
-                    float inset = Scl.scl(4);
-                    Draw.color(Color.white, parentAlpha);
-                    Lines.stroke(Scl.scl(2));
-                    Lines.rect(x + inset, y + inset, width - 2 * inset, height - 2 * inset);
-                }
-                Draw.reset();
-            } else if (focused || imageSource == null && isOver()) {
-                Draw.color(Pal.accent, parentAlpha);
+            if (focused || image == null && (checked || isOver())) {
+                Draw.color(focused && selection != null ? Color.white : Pal.accent, parentAlpha);
                 Lines.stroke(Scl.scl(2));
                 Lines.rect(x, y, width, height);
                 Draw.reset();

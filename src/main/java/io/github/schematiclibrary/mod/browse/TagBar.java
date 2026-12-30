@@ -87,7 +87,7 @@ final class TagBar {
         overlay.touchable = Touchable.childrenOnly;
         overlay.marginRight(helpMargin);
         var info = new Button(Styles.togglet);
-        info.image(Icon.infoSmall);
+        info.image(Icon.info).size(30);
         overlay.add(info).name("filter-help").size(controlSize).right().padTop(2).row();
         String message = lib.t("""
             [accent]LMB[] to select
@@ -189,7 +189,19 @@ final class TagBar {
                 float limit = getWidth() / Scl.scl() - 4;
                 for (var cell : getCells()) cell.maxWidth(limit);
             }
-        } : new Table();
+        } : new Table() {
+            @Override protected void drawChildren() {
+                // ScrollPane supplies the actual viewport, including smooth scrolling.
+                // Hide partial buttons without removing their layout or scroll extent.
+                if (cullingArea != null) {
+                    for (var button : getChildren()) {
+                        button.visible = button.getWidth() > cullingArea.width ||
+                            button.x >= cullingArea.x && button.x + button.getWidth() <= cullingArea.x + cullingArea.width;
+                    }
+                }
+                super.drawChildren();
+            }
+        };
         buttons.top().left();
         for (String label : labels) {
             var button = FilterButtons.tag(label, query, this::refresh, defaults == null ? null : () -> toggle(label));

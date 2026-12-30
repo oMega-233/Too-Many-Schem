@@ -151,17 +151,20 @@ final class BuildPalette extends Table {
         Piece piece = view.canvas.hoveredPiece();
         if (inspect && piece != null) block = NativeLayout.block(piece);
         // Reserve room for the title and editing controls above the stock hover panel.
-        float available = (view.hud.paletteTop() - palette.getPrefHeight()) / Scl.scl(1f);
+        float available = (view.hud.paletteTop() - palette.getPrefHeight()) / Scl.scl(1f) - divider;
         if (displayed == block && inspect == inspecting && infoLimit == available) return;
         displayed = block;
         inspecting = inspect;
         infoLimit = available;
         info.clearChildren();
-        if (block != null && available >= 48) {
+        if (block == null && available >= idleHeight) {
+            info.add(new Table(Tex.buttonEdge2)).growX().height(idleHeight).row();
+        } else if (block != null && available >= 48) {
             var top = new Table(Tex.buttonEdge2);
             top.table(body -> buildInfo(body, displayed)).growX();
-            info.pane(Styles.noBarPane, top).maxHeight(available).scrollX(false).growX();
+            info.pane(Styles.noBarPane, top).maxHeight(available).scrollX(false).growX().row();
         }
+        info.image().color(Pal.gray).height(divider).growX();
         invalidateHierarchy();
     }
 

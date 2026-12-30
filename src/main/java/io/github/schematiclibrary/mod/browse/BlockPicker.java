@@ -95,8 +95,12 @@ final class BlockPicker extends Table {
             if (editor == null) header.visible = !query.blocks.isEmpty();
             else updateEditor(header);
         });
-        add(header).width(BlockPalette.panelWidth)
-            .minHeight(headerPadding + (removal ? 0 : RangePanel.panelHeight)).row();
+        var idle = new Table().bottom();
+        idle.add(new Table(Tex.buttonEdge2)).name("block-idle").growX().height(BlockPalette.idleHeight);
+        idle.visible(() -> !header.visible);
+        idle.touchable = Touchable.disabled;
+        stack(idle, header).width(BlockPalette.panelWidth)
+            .minHeight(removal ? BlockPalette.idleHeight : headerPadding + RangePanel.panelHeight).row();
         image().color(Pal.gray).height(BlockPalette.divider).growX().row();
         add(palette).width(BlockPalette.panelWidth).row();
     }
@@ -185,12 +189,12 @@ final class BlockPicker extends Table {
             if (picker != null || menu != null) {
                 float width = Scl.scl(BlockPalette.panelWidth);
                 float menuHeight = menu == null ? 0 : menu.getPrefHeight();
-                float minimum = menuHeight + (picker == null ? 0 : Scl.scl(BlockPalette.panelHeight
-                    + BlockPalette.cellSize + BlockPalette.divider + headerPadding + RangePanel.panelHeight));
+                float pickerHeight = picker == null ? 0 : Scl.scl(BlockPalette.panelHeight
+                    + BlockPalette.cellSize + BlockPalette.divider + headerPadding + RangePanel.panelHeight);
                 // Keep the palette stationary when the first chip takes a row above the grid.
                 float room = getHeight() - (picker != null && picker.query.blocks.isEmpty() ? Scl.scl(chipHeight) : 0);
-                float scale = Math.min(1f, Math.min((getWidth() - Scl.scl(240)) / width, room / minimum));
-                scale = Math.max(0.1f, scale);
+                float maxScale = Math.min(1f, (getWidth() - Scl.scl(240)) / width);
+                float scale = Math.max(0.1f, Math.min(maxScale, room / (pickerHeight + menuHeight)));
                 if (menu != null) {
                     menu.setBounds(getWidth() - width, getHeight() - menuHeight, width, menuHeight);
                     menu.setOrigin(Align.topRight);
@@ -203,7 +207,9 @@ final class BlockPicker extends Table {
                     picker.setTransform(scale != 1f);
                     picker.setScale(scale);
                 }
-                reserve = width * scale + Scl.scl(4);
+                // Opening the batch menu can shrink the sidebar, but must not reflow the cards.
+                float reservedScale = picker == null ? scale : Math.max(0.1f, Math.min(maxScale, room / pickerHeight));
+                reserve = width * reservedScale + Scl.scl(4);
             }
             float space = getWidth() - reserve;
             float paneWidth = CardGrid.paneWidth(space / Scl.scl()) * Scl.scl();

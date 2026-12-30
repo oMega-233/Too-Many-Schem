@@ -30,6 +30,7 @@ import java.util.Collection;
  */
 public final class BlockPalette extends Table {
     public static final int gridColumns = 4, cellSize = 46, tabsHeight = 40, divider = 4;
+    public static final int idleHeight = 30;
     private static final int blockWidth = 214, categorySize = 50;
     public static final int panelWidth = blockWidth + 2 * categorySize;
     public static final int panelHeight = tabsHeight + divider + categorySize * 5;

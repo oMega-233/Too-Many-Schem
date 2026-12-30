@@ -34,7 +34,7 @@ Click the pencil and drag tags to reorder them. Click the arrow to expand or col
 
 ![Left-click a tag to include it or right-click to exclude it. Open Batch at the top right.](quick/en/batch.png)
 
-**2. Click or drag across cards.** Start on a selected card to deselect, or an unselected one to select. Press Esc or click Batch again to exit.
+**2. Click or drag across thumbnails.** Start on a selected card to deselect, or an unselected one to select. Press Esc or click Batch again to exit.
 
 ![Dragging across the first three leaves 12 selected. Toggle all at the top of the menu or choose an action below.](quick/en/sweep.png)
 
