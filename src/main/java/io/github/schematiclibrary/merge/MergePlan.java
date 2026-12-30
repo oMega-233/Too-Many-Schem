@@ -195,6 +195,10 @@ public final class MergePlan {
         return new MergePlan(this, pairs, decisions, keepExactNew);
     }
 
+    public MergePlan inReviewOrder(Comparator<Conflict> order) {
+        return new MergePlan(this, conflicts.stream().sorted(order).toList(), decisions, keepExactNew);
+    }
+
     private static void addPairs(MatchIndex.Group a, MatchIndex.Group b, MatchIndex.Near near,
                                  Set<String> oldIds, Map<String, SchematicInput> files, List<Conflict> pairs) {
         for (MatchIndex.Member x : a.members()) for (MatchIndex.Member y : b.members()) {

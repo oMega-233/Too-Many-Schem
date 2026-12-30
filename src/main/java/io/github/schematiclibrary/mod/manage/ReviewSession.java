@@ -169,9 +169,12 @@ public final class ReviewSession {
             : matcher.search(original, plan == null ? null : added, clipboard == null ? null : added.getFirst(),
                 options, () -> job.cancelled, job);
         job.start(Stage.RESULTS, 0);
-        if (plan != null) plan = plan.compared(result);
+        var order = new ReviewOrder(catalog, work, job);
         var rows = new ArrayList<Row>();
-        if (plan == null) {
+        if (plan != null) {
+            plan = plan.compared(result);
+            plan = plan.inReviewOrder(order.comparator(plan.pending(), Row::conflict));
+        } else {
             for (var group : result.exactGroups()) {
                 var members = sides(group, files, MatchIndex.Member::toCanonical);
                 var key = new RowKey(group.key(), null);
@@ -188,6 +191,7 @@ public final class ReviewSession {
                 else clipboardRows(rows, large.getFirst(), small, near.additionalBlocks());
             }
             if (clipboard != null && rows.isEmpty()) rows.add(Row.single(clipboard));
+            rows.sort(order.comparator(rows, Function.identity()));
         }
         return new Report(target, incoming, List.copyOf(rows), List.copyOf(issues), plan,
             result.complete() && !job.cancelled);

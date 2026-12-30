@@ -161,12 +161,26 @@ public final class ProjectionBuilder {
         };
     }
 
+    private static Map<String, String> metadata(MschSchematic schematic) {
+        var tags = new TreeMap<>(schematic.tags);
+        tags.remove("contentMap");
+        return tags;
+    }
+
+    public static int metadataDifferences(SchematicInput left, SchematicInput right) {
+        var a = metadata(left.schematic().orElseThrow());
+        var b = metadata(right.schematic().orElseThrow());
+        int different = 0;
+        for (var tag : a.entrySet()) {
+            if (!tag.getValue().equals(b.remove(tag.getKey()))) different++;
+        }
+        return different + b.size();
+    }
+
     private static String metadataKey(MschSchematic schematic, Rules rules) {
         if (rules.ignoreMetadata()) return "";
-        TreeMap<String, String> tags = new TreeMap<>(schematic.tags);
-        tags.remove("contentMap");
         StringBuilder out = new StringBuilder();
-        tags.forEach((key, value) -> {
+        metadata(schematic).forEach((key, value) -> {
             part(out, key);
             part(out, value);
         });

@@ -36,6 +36,58 @@ class ReviewSessionTest {
         return file(name, tile("copper-wall", x, 1, null, 0, 0));
     }
 
+    @Test void ignoredDifferencesOrderGroupsWithoutChangingMembersOrBulkKeep() throws Exception {
+        var battery = tile("battery", 6, 1, null, 0, 0);
+        var a = wall("a", 1);
+        var b = file("b", tile("copper-wall", 1, 1, null, 0, 0), battery);
+        var c = wall("c", 3);
+        var d = file("d", tile("titanium-wall", 2, 2, null, 0, 0));
+        var e = file("e", tile("titanium-wall", 3, 2, null, 0, 0));
+        var report = session.run(new Job(), new Source(root, List.of(a, b, c, d, e)), null, null, Rules.defaults(), 0);
+        assertEquals(List.of(d, a), report.rows().stream().map(row -> row.left().getFirst().file()).toList());
+        assertEquals(List.of(a, b, c), report.rows().getLast().left().stream().map(ReviewSession.Side::file).toList());
+        assertEquals(List.of(d, a, c), report.archiveExceptRight(null, 0));
+    }
+
+    @Test void clipboardRanksFullConfigurationsAndSubtractsParticipatingExtras() throws Exception {
+        var base = tile("router", 1, 1, null, 0, 0);
+        var belt = tile("conveyor", 2, 1, null, 0, 0);
+        var flipped = tile("conveyor", 2, 1, null, 0, 2);
+        var wall = tile("copper-wall", 4, 1, null, 0, 0);
+        var power = tile("power-node", 6, 1, null, 0, 0);
+        var a = file("a", base, flipped);
+        var b = file("b", base, belt, power);
+        var c = file("c", base, belt);
+        var d = file("d", base, belt, wall, power);
+        var e = file("e", base, belt, wall, tile("copper-wall", 5, 1, null, 0, 0));
+        var f = file("f", base, belt);
+        var pasted = SchematicInput.read(c.rawBytes(), null);
+        var source = new Source(root, List.of(a, b, f, c, d, e));
+        var rows = session.run(new Job(), source, null, pasted, Rules.defaults(), 2).rows();
+        assertEquals(List.of(c, f, b, a, e, d), rows.stream().map(row -> row.right().getFirst().file()).toList());
+        assertEquals(List.of(0, 0, 0, 0, 2, 1), rows.stream().map(ReviewSession.Row::extra).toList());
+    }
+
+    @Test void mergeReviewKeepsDifferenceOrderThroughDecisionAndUndo() throws Exception {
+        var old = Files.createDirectory(root.resolve("old"));
+        var incoming = Files.createDirectory(root.resolve("incoming"));
+        var a = wall("old/a", 1);
+        var base = tile("copper-wall", 1, 1, null, 0, 0);
+        var battery = tile("battery", 2, 1, null, 0, 0);
+        var b = file("incoming/b", base, battery, tile("battery", 3, 1, null, 0, 0));
+        var c = file("incoming/c", base, battery);
+        var plan = session.run(new Job(), new Source(old), new Source(incoming), null, Rules.defaults(), 0).plan();
+        var review = new MergeReview(null, () -> {});
+        review.load(plan);
+        assertEquals(c.source(), review.pending().getFirst().right().getFirst().file().source());
+        assertEquals(List.of(b.source(), c.source()), plan.additions().stream().map(SchematicInput::source).toList());
+        review.choose(review.pending().getFirst().right().getFirst().file(), Decision.EXCLUDE);
+        assertEquals(b.source(), review.pending().getFirst().right().getFirst().file().source());
+        review.undo();
+        assertEquals(c.source(), review.pending().getFirst().right().getFirst().file().source());
+        assertEquals(a.source(), review.pending().getFirst().left().getFirst().file().source());
+    }
+
     @Test void preparedReusedAcrossAllowanceAndAllMembersAlign() throws Exception {
         var a = file("a", tile("silicon-smelter", 1, 1, null, 0, 0), tile("conveyor", 4, 1, null, 0, 0));
         var b = file("b", tile("silicon-smelter", 3, 1, null, 0, 0), tile("conveyor", 4, 4, null, 0, 1));
