@@ -122,4 +122,4 @@ Main menu → **Database → Operation history → Recovery**. Click **Restore**
 
 **Clear history** removes recovery entries. Archived files remain on disk.
 
-Toggle features under **Settings → Too Many Schem** and restart. Turn off **Archive and operation history** to restore the game’s normal Delete action in the library.
+Under **Settings → Too Many Schem**, count badge opacity defaults to 80% and changes immediately. Restart to apply feature toggles. Turn off **Archive and operation history** to restore the game’s normal Delete action in the library.

@@ -1,6 +1,7 @@
 package io.github.schematiclibrary.mod;
 
 import arc.Core;
+import arc.scene.ui.Slider;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import mindustry.Vars;
@@ -9,8 +10,14 @@ import mindustry.ui.Elems;
 
 import java.util.EnumSet;
 
-/** Registration is fixed for one client session. Preferences describe the next launch. */
+/** Feature switches apply at launch. The count opacity slider applies immediately. */
 final class Features {
+    private static final String opacityKey = "schematic-library-count-opacity";
+    private static final int defaultOpacity = 80;
+    private int countOpacity = Core.settings.getInt(opacityKey, defaultOpacity);
+
+    float badgeAlpha() { return countOpacity / 100f; }
+
     enum Feature {
         RETRY("Retry the name after declining overwrite", "取消覆盖后返回蓝图命名"),
         CLIPBOARD("HUD clipboard actions", "游戏内剪贴板按钮"),
@@ -64,6 +71,12 @@ final class Features {
         if (standalone) table.add(text("[accent]Schematic Clipboard & Save Retry handles the first two actions.",
             "[accent]前两项由已启用的独立重试 MOD 提供。")).row();
         float width = Math.min(500f, Core.graphics.getWidth() / 1.2f / Scl.scl(1f));
+        var opacity = new Slider(0, 100, 5, false);
+        opacity.setValue(countOpacity);
+        opacity.moved(value -> {
+            countOpacity = (int)value;
+            Core.settings.put(opacityKey, countOpacity);
+        });
         for (Feature feature : Feature.values()) {
             var box = Elems.check(text(feature.en, feature.zh), feature::selected,
                 value -> Core.settings.put(feature.key, value));
@@ -71,6 +84,13 @@ final class Features {
             if (feature.parent != null) box.setDisabled(() -> !feature.parent.selected());
             float indent = feature.parent == null ? 0f : 32f;
             table.add(box).minWidth(width - indent).fillX().height(45f).padLeft(6f + indent).row();
+            if (feature == Feature.FILTERS) {
+                table.table(row -> {
+                    row.add(text("Count badge opacity", "数量角标不透明度")).padRight(12);
+                    row.add(opacity).name("count-opacity").growX().minWidth(100);
+                    row.label(() -> countOpacity + "%").padLeft(10).width(64);
+                }).padLeft(6f + indent).growX().row();
+            }
         }
         table.label(() -> pending() ? text("[accent]Restart Mindustry to apply changes.", "[accent]重启游戏后应用更改。") : "").row();
         table.table(actions -> {
@@ -81,6 +101,8 @@ final class Features {
             actions.button("@settings.reset", () -> {
                 for (Feature f : Feature.values()) Core.settings.remove(f.key);
                 Core.settings.remove(Library.ARCHIVE_METHOD);
+                opacity.setValue(defaultOpacity);
+                Core.settings.remove(opacityKey);
             });
         });
     }

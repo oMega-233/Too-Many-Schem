@@ -315,7 +315,7 @@ final class BlockPicker extends Table {
             }
             if (badge == null) {
                 badge = new Label("", Styles.outlineLabel);
-                badge.color.a = .7f;
+                badge.update(() -> badge.color.a = lib.badgeAlpha());
                 badge.touchable = Touchable.disabled;
                 badge.setAlignment(Align.bottomRight, Align.right);
                 badge.setPosition(Scl.scl(3), Scl.scl(3));
@@ -324,9 +324,10 @@ final class BlockPicker extends Table {
             }
             badge.visible = true;
             badge.setText(text);
-            badge.setFontScale(.75f);
-            float width = badge.getPrefWidth();
-            if (width > badge.getWidth()) badge.setFontScale(.75f * badge.getWidth() / width);
+            // Fit the widest line and both rows without changing the button bounds.
+            badge.setFontScale(.86f);
+            float fit = Math.min(badge.getWidth() / badge.getPrefWidth(), badge.getHeight() / badge.getPrefHeight());
+            if (fit < 1f) badge.setFontScale(.86f * fit);
         }
 
         Choice(String key, int maximum, boolean activeIcon) {

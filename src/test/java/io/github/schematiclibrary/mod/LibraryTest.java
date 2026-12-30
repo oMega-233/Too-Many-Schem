@@ -43,6 +43,9 @@ class LibraryTest {
         try {
             Core.settings = new Settings();
             var first = new Features();
+            assertEquals(.8f, first.badgeAlpha());
+            Core.settings.put("schematic-library-count-opacity", 60);
+            assertEquals(.6f, new Features().badgeAlpha());
             for (var feature : Features.Feature.values()) assertTrue(first.enabled(feature));
             Core.settings.put(BROWSER.key, false);
             Core.settings.put(CLIPBOARD.key, false);

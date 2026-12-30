@@ -61,6 +61,7 @@ public final class Library implements AutoCloseable {
 
     public String t(String en, String zh) { return Features.text(en, zh); }
     public boolean browser() { return features.enabled(BROWSER); }
+    public float badgeAlpha() { return features.badgeAlpha(); }
     public boolean filters() { return features.enabled(FILTERS); }
     public boolean displays() { return features.enabled(DISPLAYS); }
     public boolean editor() { return features.enabled(EDITOR); }
