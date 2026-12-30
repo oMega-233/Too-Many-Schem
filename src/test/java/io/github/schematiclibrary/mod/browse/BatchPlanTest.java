@@ -60,7 +60,9 @@ class BatchPlanTest {
         var edit = tags.snapshot();
         tags.set("other", true);
         assertEquals(List.of("a", "other"), tags.labels(b.input));
-        var plan = BatchPlan.edit(List.of(a.input, b.input), 0, edit, OrderedWork.SERIAL, () -> false, n -> {});
+        var plan = BatchPlan.edit(BatchAction.TAGS, List.of(a.input, b.input), 0, edit, OrderedWork.SERIAL, () -> false, n -> {});
+        assertEquals(BatchAction.TAGS, plan.action());
+        assertTrue(plan.changesContent());
         assertEquals(List.of(a.input), plan.before());
         assertEquals(1, plan.after().size());
         assertArrayEquals(a.input.rawBytes(), Files.readAllBytes(root.resolve("one.msch")));
@@ -74,12 +76,18 @@ class BatchPlanTest {
         assertArrayEquals(a.input.rawBytes(), Files.readAllBytes(root.resolve("one.msch")));
     }
 
+    @Test void renamePreviewUsesItsActionEvenWithNoTargets() {
+        var plan = BatchPlan.rename(Map.of(), 0);
+        assertEquals(BatchAction.RENAME, plan.action());
+        assertFalse(plan.changesContent());
+    }
+
     @Test void unsafeUnchangedAndUnselectedRevisionsNeverEnterTheWriteSet() throws IOException {
         var a = entry("one", "[]").input;
         var b = entry("two", "[]").input;
         var c = entry("three", "[]").input;
         var d = entry("four", "[]").input;
-        var plan = BatchPlan.edit(List.of(a, b, c, d), 1, file -> {
+        var plan = BatchPlan.edit(BatchAction.TAGS, List.of(a, b, c, d), 1, file -> {
             if (file == a) throw new IOException();
             if (file == b) return b.rawBytes();
             if (file == c) return new byte[]{1};
@@ -96,13 +104,13 @@ class BatchPlanTest {
         BatchPlan.Edit edit = file -> SchematicPayload.withLabels(file, "[changed]");
         var steps = new ArrayList<Integer>();
         try (var workers = new OrderedWork(3)) {
-            var plan = BatchPlan.edit(files, 0, edit, workers, () -> false, steps::add);
+            var plan = BatchPlan.edit(BatchAction.TAGS, files, 0, edit, workers, () -> false, steps::add);
             assertEquals(files, plan.before());
             assertEquals(java.util.stream.IntStream.rangeClosed(1, 64).boxed().toList(), steps);
             for (int i = 0; i < files.size(); i++) assertArrayEquals(edit.apply(files.get(i)), plan.after().get(i).rawBytes());
         }
         steps.clear();
-        assertThrows(CancellationException.class, () -> BatchPlan.edit(files, 0, edit, OrderedWork.SERIAL,
+        assertThrows(CancellationException.class, () -> BatchPlan.edit(BatchAction.TAGS, files, 0, edit, OrderedWork.SERIAL,
             () -> steps.size() == 2, steps::add));
         assertEquals(List.of(1, 2), steps);
     }

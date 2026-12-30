@@ -1,11 +1,13 @@
 package io.github.schematiclibrary.mod.browse;
 
+import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.TagControls;
 import io.github.schematiclibrary.display.DisplayLayout;
 import io.github.mindustrysim.MschSchematic;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -25,7 +27,8 @@ final class BrowseEntry {
     boolean validLabels;
     private Map<String, Integer> counts;
     final SavedText messages = new SavedText(), code = new SavedText();
-    final String title, metadata, nameKey;
+    private final String title;
+    final String metadata, nameKey;
     final boolean enumerated;
     boolean boundsKnown;
     int width, height;
@@ -64,10 +67,14 @@ final class BrowseEntry {
                 }
             }
         }
-        title = nativeRow != null ? nativeRow.name() : !name.isBlank() ? name :
-            input.source().map(p -> p.getFileName().toString()).orElse("?");
+        title = nativeRow != null ? nativeRow.name() : name;
         metadata = BrowseQuery.normalize(name + "\n" + description + "\n" + String.join("\n", tags));
         nameKey = BrowseQuery.nameKey(BrowseQuery.normalize(name));
+    }
+
+    String libraryTitle(Path root) {
+        if (input != null && (!enumerated || title.isBlank())) return Library.relativePath(root, input);
+        return title;
     }
 
     private void record(String name, int x, int y, int size, Object config, Block block, BlockCatalog.ConfigKind kind) {

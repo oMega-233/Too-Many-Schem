@@ -2,7 +2,6 @@ package io.github.schematiclibrary.mod.browse;
 
 import arc.Core;
 import arc.scene.event.Touchable;
-import arc.scene.style.Drawable;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
 import io.github.schematiclibrary.mod.BlockPalette;
@@ -24,26 +23,8 @@ import static io.github.schematiclibrary.mod.browse.BatchProgress.Phase.*;
 
 /** Configuration owns a fixed selection. Returning from preview keeps the draft intact. */
 final class BatchDialog extends BaseDialog {
-    enum Action {
-        TAGS("Edit tags", "修改标签"), ROTATE("Rotate core schematics", "旋转核心蓝图"),
-        RENAME("Rename files", "按蓝图名重命名文件"), ERASE("Erase blocks", "擦除方块");
-
-        private final String en, zh;
-        Action(String en, String zh) { this.en = en; this.zh = zh; }
-        String title(Library lib) { return lib.t(en, zh); }
-        String key() { return name().toLowerCase(java.util.Locale.ROOT); }
-        Drawable icon() {
-            return switch (this) {
-                case TAGS -> Icon.tags;
-                case ROTATE -> Icon.rotate;
-                case RENAME -> Icon.pencil;
-                case ERASE -> Icon.eraser;
-            };
-        }
-    }
-
     private final Library lib;
-    private final Action action;
+    private final BatchAction action;
     private final Runnable done;
     private final BrowseQuery blocks = new BrowseQuery();
     private final BatchProgress progress = new BatchProgress();
@@ -56,7 +37,7 @@ final class BatchDialog extends BaseDialog {
     private boolean busy;
     private volatile boolean closed;
 
-    BatchDialog(Library lib, Action action, List<BrowseEntry> selected, List<BrowseEntry> rows, Runnable done) {
+    BatchDialog(Library lib, BatchAction action, List<BrowseEntry> selected, List<BrowseEntry> rows, Runnable done) {
         super(action.title(lib) + "  × " + selected.size());
         this.lib = lib;
         this.action = action;
@@ -67,15 +48,15 @@ final class BatchDialog extends BaseDialog {
         cont.touchable(() -> busy ? Touchable.disabled : Touchable.childrenOnly);
         hidden(() -> closed = true);
         progress.button(lib, buttons, "batch-preview", lib.t("Preview", "预览"), Icon.zoom,
-            () -> files.isEmpty() || action == Action.ERASE && blocks.blocks.isEmpty(), this::prepare);
+            () -> files.isEmpty() || action == BatchAction.ERASE && blocks.blocks.isEmpty(), this::prepare);
 
         var local = selected.stream().filter(row -> row.input != null && row.input.structurallyReadable()
-            && (action == Action.RENAME || lib.writable(row.input)) && (action != Action.TAGS || row.validLabels)).toList();
+            && (action == BatchAction.RENAME || lib.writable(row.input)) && (action != BatchAction.TAGS || row.validLabels)).toList();
         skipped = total - local.size();
         // Rotation settings do not depend on the permission scan. Non-storage rows are no-ops.
-        var candidates = action == Action.ROTATE ? local.stream()
+        var candidates = action == BatchAction.ROTATE ? local.stream()
             .filter(row -> StorageRotation.hasStorage(row.counts().keySet(), lib.catalog())).toList() : local;
-        if (action == Action.ROTATE && !candidates.isEmpty()) configure(candidates, rows);
+        if (action == BatchAction.ROTATE && !candidates.isEmpty()) configure(candidates, rows);
         var paths = candidates.stream().map(row -> row.input.source().orElseThrow()).toList();
         progress.show(CHECK, 0, paths.size());
         lib.read(store -> store.writableEditTargets(paths, lib.work(), () -> closed,
@@ -85,13 +66,13 @@ final class BatchDialog extends BaseDialog {
             var targets = candidates.stream().filter(row -> writable.contains(row.input.source().orElseThrow())).toList();
             files = targets.stream().map(row -> row.input).toList();
             skipped += candidates.size() - files.size();
-            if (action == Action.ROTATE && candidates.isEmpty() && !local.isEmpty()) {
+            if (action == BatchAction.ROTATE && candidates.isEmpty() && !local.isEmpty()) {
                 cont.add(lib.t("No storage blocks in selection", "选中的蓝图中没有储存方块")).pad(8).row();
             }
             if (skipped > 0) {
                 cont.add("[lightgray]" + lib.t("Read-only or unreadable", "只读或无法读取") + "  × " + skipped).pad(8).row();
             }
-            if (action != Action.ROTATE && !targets.isEmpty()) configure(targets, rows);
+            if (action != BatchAction.ROTATE && !targets.isEmpty()) configure(targets, rows);
             pack();
         }, this::failed);
     }
@@ -143,26 +124,27 @@ final class BatchDialog extends BaseDialog {
 
     private void prepare() {
         busy = true;
-        progress.show(PREVIEW, 0, action == Action.RENAME ? 0 : files.size());
-        if (action == Action.RENAME) {
-            lib.read(store -> BatchPlan.rename(store.planRenames(files), skipped), this::preview, this::failed);
-        } else {
-            var edit = snapshot();
-            lib.async(() -> BatchPlan.edit(files, skipped, edit, lib.work(), () -> closed,
-                n -> progress.show(PREVIEW, n, files.size())), this::preview, this::failed);
+        progress.show(PREVIEW, 0, action == BatchAction.RENAME ? 0 : files.size());
+        switch (action) {
+            case RENAME -> lib.read(store -> BatchPlan.rename(store.planRenames(files), skipped), this::preview, this::failed);
+            case TAGS -> prepareEdit(tags.snapshot());
+            case ERASE -> {
+                var layouts = BatchLayouts.capture(lib.catalog());
+                var names = Set.copyOf(blocks.blocks.keySet());
+                prepareEdit(file -> layouts.erase(file, names));
+            }
+            case ROTATE -> {
+                var layouts = BatchLayouts.capture(lib.catalog());
+                var target = corner;
+                var axis = side;
+                prepareEdit(file -> layouts.rotate(file, target, axis));
+            }
         }
     }
 
-    private BatchPlan.Edit snapshot() {
-        if (action == Action.TAGS) return tags.snapshot();
-        var layouts = BatchLayouts.capture(lib.catalog());
-        if (action == Action.ERASE) {
-            var names = Set.copyOf(blocks.blocks.keySet());
-            return file -> layouts.erase(file, names);
-        }
-        var target = corner;
-        var axis = side;
-        return file -> layouts.rotate(file, target, axis);
+    private void prepareEdit(BatchPlan.Edit edit) {
+        lib.async(() -> BatchPlan.edit(action, files, skipped, edit, lib.work(), () -> closed,
+            n -> progress.show(PREVIEW, n, files.size())), this::preview, this::failed);
     }
 
     private void failed(Throwable error) {
@@ -180,7 +162,7 @@ final class BatchDialog extends BaseDialog {
                 + (plan.skipped() == 0 ? "" : lib.t(" · Skipped ", " · 已跳过 ") + plan.skipped()));
             return;
         }
-        new BatchPreview(lib, action, plan, total, () -> {
+        new BatchPreview(lib, plan, total, () -> {
             hide();
             done.run();
         }).show();

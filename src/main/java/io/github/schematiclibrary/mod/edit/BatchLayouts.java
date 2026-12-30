@@ -75,7 +75,8 @@ public final class BatchLayouts {
         for (int i = 0; i < layout.tiles.size(); i++) {
             if (blockNames.contains(layout.tiles.get(i).block)) ids.add(i);
         }
-        if (ids.isEmpty() || ids.size() == layout.tiles.size()) return null;
+        if (ids.isEmpty()) return null;
+        if (ids.size() == layout.tiles.size()) throw new IOException("Cannot erase every building");
         var draft = draft(file, layout);
         draft.erase(ids);
         return encode(draft, layout.width, layout.height);

@@ -121,7 +121,7 @@ final class BatchLayoutsTest {
         assertArrayEquals(program, (byte[])out.tiles.getFirst().config);
         assertEquals("copper", out.contentName((ContentRef)out.tiles.getLast().config));
         assertNull(batch.erase(file, Set.of("conveyor")));
-        assertNull(batch.erase(file, Set.of("container", "message", "sorter", "micro-processor")));
+        assertThrows(IOException.class, () -> batch.erase(file, Set.of("container", "message", "sorter", "micro-processor")));
     }
 
     @Test void noStorageNoRotationAndUnresolvedLayoutsCannotBeRewritten() throws Exception {

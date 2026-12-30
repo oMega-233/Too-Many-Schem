@@ -20,6 +20,16 @@ class BrowseQueryTest {
     private static final BlockCatalog catalog = BlockCatalog.loadDefault();
     private final BrowseQuery query = new BrowseQuery();
 
+    @Test void brokenCardsDistinguishSiblingFoldersAndEscapeMarkup() throws IOException {
+        var root = Path.of("schematics").toAbsolutePath();
+        for (String folder : List.of("a", "[blue]")) {
+            var path = root.resolve(folder).resolve("x.msch");
+            var file = SchematicInput.read(new byte[]{0}, path);
+            var row = new BrowseEntry(null, file, catalog, name -> null, true);
+            assertEquals(Path.of(folder.replace("[", "[["), "x.msch").toString(), row.libraryTitle(root));
+        }
+    }
+
     @Test void reopeningRestoresDefaultsWithoutResettingUnrelatedFilters() throws IOException {
         var hidden = Set.of("production", "test");
         var item = production(2, false, "production");

@@ -77,7 +77,11 @@ public final class Library implements AutoCloseable {
 
     /** Display only. File identity and comparison never depend on a rendered path. */
     public static String relativePath(Path root, SchematicInput file) {
-        return file.source().map(path -> root.relativize(path).toString().replace("[", "[[")).orElse("");
+        return file.source().map(path -> relativePath(root, path)).orElse("");
+    }
+
+    public static String relativePath(Path root, Path path) {
+        return root.relativize(path).toString().replace("[", "[[");
     }
 
     public String categoryName(Category category) {

@@ -355,7 +355,8 @@ final class CardGrid extends WidgetGroup {
                 preview.add(new Table(t -> t.image(Icon.warning)));
             }
             var issue = reason(entry);
-            String name = incoming == null ? entry.title : entry.enumerated ? lib.schematicTitle(entry.input) : filename();
+            String name = incoming == null ? entry.libraryTitle(lib.root())
+                : entry.enumerated ? lib.schematicTitle(entry.input) : filename();
             preview.add(new Table(overlay -> caption(overlay, name, issue)));
             add(preview).size(cardWidth);
             clicked(() -> {

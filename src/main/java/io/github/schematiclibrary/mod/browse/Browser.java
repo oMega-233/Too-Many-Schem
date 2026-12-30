@@ -469,7 +469,7 @@ public final class Browser {
                     Styles.flatt, () -> batch.all(batch.count() != batch.size()))
                     .name("batch-select-all").width(116).height(40).disabled(button -> batch.size() == 0);
             }).growX().row();
-            for (var action : BatchDialog.Action.values()) {
+            for (var action : BatchAction.values()) {
                 batchMenu.button(action.title(lib), action.icon(), Styles.flatt, 24, () -> {
                     var selected = batch.selected();
                     if (!selected.isEmpty()) new BatchDialog(lib, action, selected, rows, () -> {

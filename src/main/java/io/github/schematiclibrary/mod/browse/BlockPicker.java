@@ -271,14 +271,9 @@ final class BlockPicker extends Table {
             if (++n % 6 == 0) selected.row();
         }
 
-        var visible = new LinkedHashSet<String>();
-        for (Block block : lib.blocks(category, planet)) visible.add(block.name);
-        if (planet == 2 && category == Category.logic) {
-            for (var key : options.maxima.keySet()) if (Vars.content.block(key) == null) visible.add(key);
-        }
         int index = 0;
-        for (String key : visible) {
-            option(blocks, key, "choice-");
+        for (Block block : lib.blocks(category, planet)) {
+            option(blocks, block.name, "choice-");
             if (++index % BlockPalette.gridColumns == 0) blocks.row();
         }
         if (index == 0) blocks.add("@none.found").width(BlockPalette.gridColumns * BlockPalette.cellSize).wrap();
