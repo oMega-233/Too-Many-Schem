@@ -8,6 +8,7 @@ import arc.scene.Element;
 import arc.scene.event.FocusListener;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
+import arc.scene.event.Touchable;
 import arc.scene.ui.Dialog;
 import arc.scene.ui.Label;
 import arc.scene.ui.ScrollPane;
@@ -459,7 +460,8 @@ public final class Browser {
             var batch = new BatchSelection();
             selection = batch;
             batch.results(batchResults);
-            batchMenu = new Table(Styles.black9);
+            batchMenu = new Table(Styles.black);
+            batchMenu.touchable = Touchable.enabled;
             batchMenu.name = "batch-menu";
             batchMenu.table(row -> {
                 row.label(() -> lib.t("Selected ", "已选 ") + batch.count() + "/" + batch.size())

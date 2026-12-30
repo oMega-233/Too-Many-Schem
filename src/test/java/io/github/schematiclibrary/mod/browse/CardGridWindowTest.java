@@ -1,7 +1,7 @@
 package io.github.schematiclibrary.mod.browse;
 
 import arc.input.KeyCode;
-import io.github.schematiclibrary.mod.browse.BlockPicker.Results.Fit;
+import io.github.schematiclibrary.mod.browse.BlockPicker.Results;
 import io.github.schematiclibrary.mod.browse.CardGrid.Window;
 import org.junit.jupiter.api.Test;
 
@@ -33,24 +33,17 @@ class CardGridWindowTest {
     }
 
     @Test
-    void batchUsesFreeSpaceBeforeResizingThePalette() {
-        // 1280x800 with the search and tag rows visible.
-        var normal = Fit.measure(1, 654, 0, false, false);
-        var batch = Fit.measure(1, 654, 208, false, false);
-        assertEquals(new Fit(1, 1), normal);
-        assertEquals(normal, batch);
-        // At 720p the preview covers the last action, but neither control should shrink.
-        assertEquals(normal, Fit.measure(1, 574, 208, false, false));
-        assertEquals(normal, Fit.measure(1, 740, 208, true, true));
+    void selectionKeepsThePaletteAtFullSizeEvenWhenTheMenuOverlaps() {
+        // At 720p the first filter takes 40 units from the 574-unit result area.
+        assertEquals(1f, Results.paletteScale(1f, 574, false));
+        assertEquals(1f, Results.paletteScale(1f, 534, true));
     }
 
     @Test
-    void pinnedMenuClearsTheSliderAndKeepsColumnsStableAcrossTheFirstFilter() {
-        var before = Fit.measure(1, 654, 208, false, true);
-        var after = Fit.measure(1, 614, 208, true, true);
-        assertEquals(before, after);
-        assertEquals(1f, after.normal());
-        assertEquals(614f / (504 + 208), after.sidebar());
+    void firstFilterPreservesTheScaleOfHeightAndWidthLimitedPalettes() {
+        assertEquals(Results.paletteScale(1f, 480, false), Results.paletteScale(1f, 440, true));
+        assertEquals(.75f, Results.paletteScale(.75f, 574, false));
+        assertEquals(.75f, Results.paletteScale(.75f, 534, true));
     }
 
     @Test
