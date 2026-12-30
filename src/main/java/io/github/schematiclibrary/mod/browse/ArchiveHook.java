@@ -31,7 +31,6 @@ final class ArchiveHook {
             open = true;
             lib.onChange(changed);
             patch();
-            lib.reopen();
         });
         dialog.hidden(() -> {
             open = false;
@@ -61,15 +60,14 @@ final class ArchiveHook {
             if (image == null) continue;
             Schematic s = Reflect.get(SchematicImage.class, image, "schematic");
             if (s.mod != null || s.file == null) continue;
-            var local = lib.input(s);
+            var local = lib.localPath(s);
             ImageButton remove = card.find(child -> child instanceof ImageButton b &&
                 (b.getStyle().imageUp == Icon.trash || b.getStyle().imageUp == Icon.link && local != null));
             if (remove == null) continue;
             var archive = new ImageButton(Icon.trash, Styles.emptyi);
             archive.clicked(() -> {
-                var input = lib.input(s);
-                if (input != null && lib.writable(input)) lib.archive(input, () -> {});
-                else Vars.ui.showInfo(lib.ready() ? lib.t("This file is read-only.", "此文件只读。") : "@loading");
+                if (local == null) Vars.ui.showInfo(lib.t("This file is read-only.", "此文件只读。"));
+                else lib.archiveNative(s);
             });
             Cell<?> cell = ((Table)remove.parent).getCell(remove);
             cell.setElement(archive).tooltip(lib.t("Archive", "归档"));

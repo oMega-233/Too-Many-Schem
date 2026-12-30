@@ -28,7 +28,7 @@ import java.util.*;
 public final class Details extends BaseDialog {
     final Library lib;
     final SchematicDraft draft;
-    final boolean editable;
+    final boolean editable, nativeMetadata;
     final Path libraryRoot;
     final String problem;
     final DetailCanvas canvas;
@@ -83,6 +83,9 @@ public final class Details extends BaseDialog {
             : input != null && input.formatVersion() == 0 ? t("Legacy MSCH · read only", "旧版蓝图 · 只读") : "";
         libraryRoot = previewRoot == null ? lib.root() : previewRoot;
         editable = previewRoot == null && lib.editor() && problem.isEmpty();
+        // The layout switch must leave the stock title, description and tags usable.
+        nativeMetadata = previewRoot == null && !lib.editor() && input != null && lib.writable(input)
+            && ContentBindings.canEditMetadata(schematic, input);
         preview = schematic;
         if (preview == null && input != null) {
             preview = lib.decode(input);
@@ -119,7 +122,9 @@ public final class Details extends BaseDialog {
     }
 
     String t(String en, String zh) { return lib.t(en, zh); }
-    String name() { return draft.state().tags().getOrDefault("name", t("New schematic", "新建蓝图")); }
+    String name() {
+        return nativeMetadata ? preview.name() : draft.state().tags().getOrDefault("name", t("New schematic", "新建蓝图"));
+    }
     String status() { return display == null ? "" : display.status(); }
     boolean busy() { return saving; }
     void info(String text) { Vars.ui.showInfoFade(text); }

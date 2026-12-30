@@ -22,7 +22,7 @@ class BrowseIndexTest {
         var second = file("second", "Press1", "graphite-press", "graphite-press");
         var third = file("third", "Other", "graphite-press", "graphite-press");
         var plan = new MergePlan(Path.of("incoming"), List.of(), List.of(first, second, third));
-        var filter = new BrowseIndex(catalog, name -> null, true);
+        var filter = new BrowseIndex(catalog, name -> null, true, true);
         filter.replace(plan.additions());
         filter.query.search("pRESS1");
         assertEquals(List.of(first, second), visible(filter));
@@ -48,7 +48,7 @@ class BrowseIndexTest {
         var old = file("other", "Old", "graphite-press");
         var revised = file("other", "Revised", "unloader");
         var pending = file("last", "Factory", "unloader");
-        var filter = new BrowseIndex(catalog, name -> null, false);
+        var filter = new BrowseIndex(catalog, name -> null, false, true);
         filter.prepare(first, null);
         filter.prepare(old, null);
         assertTrue(filter.rows.isEmpty());
@@ -64,18 +64,32 @@ class BrowseIndexTest {
     void differentViewsAndRevisionsWithTheSamePathDoNotShareConditionsOrCounts() throws IOException {
         var original = file("same", "Factory", "unloader");
         var replacement = file("same", "Factory", "missing-mod-block");
-        var filter = new BrowseIndex(catalog, name -> null, false);
+        var filter = new BrowseIndex(catalog, name -> null, false, true);
         filter.replace(List.of(original));
         filter.query.block("missing-mod-block", BrowseQuery.Range.present);
         assertTrue(visible(filter).isEmpty());
         filter.replace(List.of(replacement));
         assertNull(filter.entry(original), "target refresh releases previous revisions");
         assertEquals(List.of(replacement), visible(filter));
-        var other = new BrowseIndex(catalog, name -> null, false);
+        var other = new BrowseIndex(catalog, name -> null, false, true);
         other.replace(List.of(original, replacement));
         assertEquals(List.of(original, replacement), visible(other));
         other.query.search("same");
         assertTrue(visible(other).isEmpty(), "file paths are not searchable metadata");
+    }
+
+    @Test
+    void disablingBlockFiltersStillSupportsDisplaysAndBatchSelection() throws IOException {
+        var display = file("screen", "Screen", "logic-display", "vault", "vault");
+        var index = new BrowseIndex(catalog, name -> null, false, false);
+        index.prepare(display, null);
+        index.replace(List.of(display));
+        var row = index.entry(display);
+        assertFalse(row.boundsKnown);
+        assertTrue(row.hasDisplay());
+        assertEquals(Map.of("logic-display", 1, "vault", 2), row.counts());
+        assertTrue(row.hasDisplay());
+        assertEquals(row.counts(), new BrowseQuery.Palette(index.rows, index.matches()).maxima);
     }
 
     private static List<SchematicInput> visible(BrowseIndex index) {

@@ -74,7 +74,7 @@ final class BatchDialog extends BaseDialog {
         skipped = total - local.size();
         // Rotation settings do not depend on the permission scan. Non-storage rows are no-ops.
         var candidates = action == Action.ROTATE ? local.stream()
-            .filter(row -> StorageRotation.hasStorage(row.counts.keySet(), lib.catalog())).toList() : local;
+            .filter(row -> StorageRotation.hasStorage(row.counts().keySet(), lib.catalog())).toList() : local;
         if (action == Action.ROTATE && !candidates.isEmpty()) configure(candidates, rows);
         var paths = candidates.stream().map(row -> row.input.source().orElseThrow()).toList();
         progress.show(CHECK, 0, paths.size());

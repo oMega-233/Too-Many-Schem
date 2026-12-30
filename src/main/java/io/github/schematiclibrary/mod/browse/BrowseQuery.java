@@ -125,7 +125,7 @@ final class BrowseQuery {
         Palette(List<BrowseEntry> entries, List<BrowseEntry> matches) {
             total = entries.size();
             for (var entry : entries) {
-                entry.counts.forEach((name, n) -> maxima.merge(name, n, Math::max));
+                entry.counts().forEach((name, n) -> maxima.merge(name, n, Math::max));
             }
             update(matches);
         }
@@ -137,7 +137,7 @@ final class BrowseQuery {
                 return;
             }
             for (var entry : matches) {
-                if (entry.enumerated) available.addAll(entry.counts.keySet());
+                if (entry.enumerated) available.addAll(entry.counts().keySet());
             }
         }
     }

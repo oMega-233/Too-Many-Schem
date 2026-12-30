@@ -13,13 +13,14 @@ import mindustry.world.Block;
 /** Per-view revisions. Removing an addition changes membership without losing its index on undo. */
 final class BrowseIndex {
     final BrowseQuery query = new BrowseQuery();
-    private final boolean additions;
+    private final boolean additions, filters;
     private Map<SchematicInput, BrowseEntry> revisions = new IdentityHashMap<>();
     final List<BrowseEntry> rows = new ArrayList<>();
     private final BlockCatalog catalog;
     private final Function<String, Block> lookup;
 
-    BrowseIndex(BlockCatalog catalog, Function<String, Block> lookup, boolean additions) {
+    BrowseIndex(BlockCatalog catalog, Function<String, Block> lookup, boolean additions, boolean filters) {
+        this.filters = filters;
         this.additions = additions;
         this.catalog = catalog;
         this.lookup = lookup;
@@ -60,7 +61,7 @@ final class BrowseIndex {
     private BrowseEntry resolve(SchematicInput input, Schematic schematic) {
         var previous = entry(input);
         return previous != null && previous.nativeRow == schematic ? previous :
-            new BrowseEntry(schematic, input, catalog, lookup);
+            new BrowseEntry(schematic, input, catalog, lookup, filters);
     }
 
     List<BrowseEntry> matches() {

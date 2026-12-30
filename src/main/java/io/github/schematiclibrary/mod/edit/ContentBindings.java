@@ -5,6 +5,8 @@ import io.github.mindustrysim.MschSchematic;
 import io.github.mindustrysim.MschSchematic.ContentRef;
 import io.github.mindustrysim.MschSchematic.TypedValue;
 import io.github.schematiclibrary.schematic.ContentMappings;
+import io.github.schematiclibrary.schematic.SchematicInput;
+import mindustry.game.Schematic;
 import mindustry.Vars;
 import mindustry.ctype.ContentType;
 
@@ -18,6 +20,12 @@ public final class ContentBindings {
     private final Map<Integer, Map<Integer, String>> map;
     private final Function<ContentRef, String> installed;
     private boolean changed;
+
+    /** The stock editor serializes the entire plan, including any partially decoded tiles. */
+    public static boolean canEditMetadata(Schematic row, SchematicInput input) {
+        return row != null && input.schematic()
+            .filter(doc -> doc.tiles.size() == row.tiles.size && canEdit(doc)).isPresent();
+    }
 
     /** Both the native pencil and the layout editor may rewrite every configuration. */
     public static boolean canEdit(MschSchematic source) {

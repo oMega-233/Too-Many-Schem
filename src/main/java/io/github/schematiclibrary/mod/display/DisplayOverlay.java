@@ -12,6 +12,7 @@ import arc.scene.ui.layout.Scl;
 import arc.util.Align;
 import io.github.mindustrysim.MschSchematic;
 import io.github.schematiclibrary.compare.Transform;
+import io.github.schematiclibrary.display.DisplayLayout;
 import io.github.schematiclibrary.display.DisplayPlayback;
 import io.github.schematiclibrary.display.DisplayPreview;
 import io.github.schematiclibrary.display.LogicDisplayPreview;
@@ -51,10 +52,7 @@ public final class DisplayOverlay extends Element {
 
     private DisplayOverlay(MschSchematic source, Image base, boolean animate, SchematicInput revision, boolean freezeResult) {
         this.base = base;
-        this.source = source != null && source.tiles.stream().anyMatch(tile -> switch (tile.block) {
-            case "logic-display", "large-logic-display", "tile-logic-display" -> true;
-            default -> false;
-        }) ? source : null;
+        this.source = source != null && source.tiles.stream().anyMatch(tile -> DisplayLayout.BLOCKS.contains(tile.block)) ? source : null;
         this.animate = animate;
         this.freezeResult = freezeResult;
         this.request = new PreviewCache(revision);

@@ -54,7 +54,7 @@ class BrowseQueryTest {
         var b = production(4, true, "production");
         var c = production(4, false, "production");
         var d = production(3, false, "test");
-        var e = new BrowseEntry(null, SchematicInput.read(new byte[]{0}, Path.of("broken.msch")), catalog, name -> null);
+        var e = new BrowseEntry(null, SchematicInput.read(new byte[]{0}, Path.of("broken.msch")), catalog, name -> null, true);
         var rows = List.of(a, b, c, d, e);
         assertEquals(rows, rows.stream().filter(query::matches).toList());
         query.block("unloader", Range.absent);
@@ -76,7 +76,7 @@ class BrowseQueryTest {
 
     @Test
     void searchUpdatesPaletteAvailabilityWithoutChangingTheSliderScale() throws IOException {
-        var unreadable = new BrowseEntry(null, SchematicInput.read(new byte[]{0}, Path.of("bad.msch")), catalog, name -> null);
+        var unreadable = new BrowseEntry(null, SchematicInput.read(new byte[]{0}, Path.of("bad.msch")), catalog, name -> null, true);
         var rows = List.of(production(2, false, "factory"), production(4, true, "factory"),
             production(5, true, "other"), unreadable);
         var palette = new BrowseQuery.Palette(rows, rows);
@@ -101,8 +101,8 @@ class BrowseQueryTest {
             tile("multi-press", 12, 8, null, 0, 0)));
         assertEquals(12, entry.width);
         assertEquals(8, entry.height);
-        assertEquals(1, entry.counts.get("graphite-press"));
-        assertEquals(1, entry.counts.get("multi-press"));
+        assertEquals(1, entry.counts().get("graphite-press"));
+        assertEquals(1, entry.counts().get("multi-press"));
         query.width = 8;
         query.height = 12;
         assertTrue(query.matches(entry));
@@ -228,6 +228,6 @@ class BrowseQueryTest {
     private BrowseEntry entry(Map<String, String> metadata, List<Tile> tiles) throws IOException {
         var raw = MschSchematic.write(MschSchematic.create(20, 20, metadata, tiles));
         var input = SchematicInput.read(raw, Path.of("not-a-title.msch"));
-        return new BrowseEntry(null, input, catalog, name -> null);
+        return new BrowseEntry(null, input, catalog, name -> null, true);
     }
 }

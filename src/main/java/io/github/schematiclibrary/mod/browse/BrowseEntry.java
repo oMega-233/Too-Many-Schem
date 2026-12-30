@@ -1,11 +1,13 @@
 package io.github.schematiclibrary.mod.browse;
 
 import io.github.schematiclibrary.mod.TagControls;
+import io.github.schematiclibrary.display.DisplayLayout;
 import io.github.mindustrysim.MschSchematic;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +23,7 @@ final class BrowseEntry {
     final SchematicInput input;
     final List<String> tags = new ArrayList<>();
     boolean validLabels;
-    final Map<String, Integer> counts = new LinkedHashMap<>();
+    private Map<String, Integer> counts;
     final SavedText messages = new SavedText(), code = new SavedText();
     final String title, metadata, nameKey;
     final boolean enumerated;
@@ -29,11 +31,13 @@ final class BrowseEntry {
     int width, height;
     private int left = Integer.MAX_VALUE, bottom = Integer.MAX_VALUE, right = Integer.MIN_VALUE, top = Integer.MIN_VALUE;
 
-    BrowseEntry(Schematic nativeRow, SchematicInput input, BlockCatalog catalog, Function<String, Block> lookup) {
+    BrowseEntry(Schematic nativeRow, SchematicInput input, BlockCatalog catalog, Function<String, Block> lookup, boolean filters) {
         this.nativeRow = nativeRow;
         this.input = input;
         var raw = input == null ? null : input.schematic().orElse(null);
-        enumerated = boundsKnown = raw != null || input == null && nativeRow != null;
+        enumerated = raw != null || input == null && nativeRow != null;
+        boundsKnown = filters && enumerated;
+        if (filters) counts = new LinkedHashMap<>();
         String name = "", description = "";
         if (raw != null) {
             name = raw.tags.getOrDefault("name", "");
@@ -42,6 +46,8 @@ final class BrowseEntry {
             validLabels = labels != null;
             if (validLabels) tags.addAll(labels);
             for (var tile : raw.tiles) {
+                // With filters off, indexing only needs stored message and processor text.
+                if (!filters && !(tile.config instanceof String || tile.config instanceof byte[])) continue;
                 var spec = catalog.find(tile.block).orElse(null);
                 var block = spec == null ? lookup.apply(tile.block) : null;
                 int size = spec != null ? spec.size() : block == null ? 0 : block.size;
@@ -65,15 +71,17 @@ final class BrowseEntry {
     }
 
     private void record(String name, int x, int y, int size, Object config, Block block, BlockCatalog.ConfigKind kind) {
-        counts.merge(name, 1, Integer::sum);
-        if (size == 0) boundsKnown = false;
-        int x0 = x - (size - 1) / 2, y0 = y - (size - 1) / 2;
-        left = Math.min(left, x0);
-        bottom = Math.min(bottom, y0);
-        right = Math.max(right, x0 + size);
-        top = Math.max(top, y0 + size);
-        width = right - left;
-        height = top - bottom;
+        if (counts != null) {
+            counts.merge(name, 1, Integer::sum);
+            if (size == 0) boundsKnown = false;
+            int x0 = x - (size - 1) / 2, y0 = y - (size - 1) / 2;
+            left = Math.min(left, x0);
+            bottom = Math.min(bottom, y0);
+            right = Math.max(right, x0 + size);
+            top = Math.max(top, y0 + size);
+            width = right - left;
+            height = top - bottom;
+        }
         if (config instanceof String text && (kind == BlockCatalog.ConfigKind.TEXT || block instanceof MessageBlock)) {
             messages.values.add(text);
         } else if (config instanceof byte[] bytes && (kind == BlockCatalog.ConfigKind.LOGIC_PROGRAM || block instanceof LogicBlock)) {
@@ -81,9 +89,23 @@ final class BrowseEntry {
         }
     }
 
+    // Rotation and erasure also need block counts, but only on demand for their selection.
+    Map<String, Integer> counts() {
+        if (counts == null) {
+            counts = new LinkedHashMap<>();
+            if (input != null) input.schematic().ifPresent(doc -> {
+                for (var tile : doc.tiles) counts.merge(tile.block, 1, Integer::sum);
+            });
+            else for (var tile : nativeRow.tiles) counts.merge(tile.block.name, 1, Integer::sum);
+        }
+        return counts;
+    }
+
     boolean hasDisplay() {
-        return counts.containsKey("logic-display") || counts.containsKey("large-logic-display")
-            || counts.containsKey("tile-logic-display");
+        if (counts != null) return !Collections.disjoint(counts.keySet(), DisplayLayout.BLOCKS);
+        if (input != null) return input.schematic().filter(doc -> doc.tiles.stream()
+            .anyMatch(tile -> DisplayLayout.BLOCKS.contains(tile.block))).isPresent();
+        return nativeRow.tiles.contains(tile -> DisplayLayout.BLOCKS.contains(tile.block.name));
     }
 
     /** The display interpreter needs building geometry, processor programs and switch states.
@@ -106,7 +128,7 @@ final class BrowseEntry {
     }
 
     boolean contains(String block, BrowseQuery.Range range) {
-        return enumerated && range.contains(counts.getOrDefault(block, 0));
+        return enumerated && range.contains(counts().getOrDefault(block, 0));
     }
 
     /** The worker reads only frozen configs. Publish the result on the client thread. */

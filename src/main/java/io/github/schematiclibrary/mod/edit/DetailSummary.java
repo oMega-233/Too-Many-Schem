@@ -80,7 +80,7 @@ final class DetailSummary {
                 }).row();
             }
         } else rowWidth = 0;
-        String description = view.draft.state().tags().getOrDefault("description", "");
+        String description = view.nativeMetadata ? preview.description() : view.draft.state().tags().getOrDefault("description", "");
         if (!description.isEmpty()) {
             var text = body.add("[lightgray]" + description);
             rowWidth = Math.max(rowWidth, text.get().getPrefWidth() + Scl.scl(16));

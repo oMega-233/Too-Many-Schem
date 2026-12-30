@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Resolves logic-display tiles into their native raster screens. */
 public final class DisplayLayout {
@@ -17,6 +18,9 @@ public final class DisplayLayout {
     private static final int[][] NEIGHBORS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     private DisplayLayout() { }
+
+    public static final Set<String> BLOCKS = Set.of(
+        "logic-display", "large-logic-display", "tile-logic-display");
 
     public static List<Screen> build(MschSchematic schematic) {
         if (schematic == null) throw new IllegalArgumentException("schematic is required");

@@ -3,6 +3,7 @@ package io.github.schematiclibrary.mod;
 import arc.Core;
 import arc.util.Log;
 import io.github.schematiclibrary.files.ArchiveMode;
+import io.github.schematiclibrary.files.StoredPaths;
 import io.github.schematiclibrary.files.LibraryFilesStore;
 import io.github.schematiclibrary.files.LibraryFilesStore.Change;
 import io.github.schematiclibrary.mod.manage.Management;
@@ -32,15 +33,14 @@ public final class Library implements AutoCloseable {
     static final String ARCHIVE_METHOD = "schematic-library-archive-extension";
     private final Features features;
     private final Path root = Vars.schematicDirectory.file().toPath().toAbsolutePath().normalize();
-    private final BlockCatalog catalog = BlockCatalog.loadDefault();
-    private final GameSchematics host = new GameSchematics(root);
+    private final GameSchematics host;
     private final OrderedWork work = new OrderedWork(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 4));
-    private final FileIndex index = new FileIndex(root, catalog, work);
+    private final FileIndex index = new FileIndex(root, work);
     private SoftReference<ReviewSession> reviews = new SoftReference<>(null);
     private final LibraryFilesStore store = new LibraryFilesStore(
         Vars.dataDirectory.child("schematic-library").file().toPath(), root);
-    private final ExecutorService disk = Executors.newSingleThreadExecutor(Thread.ofPlatform()
-        .name("schematic-library-files").daemon(true).factory());
+    private final ThreadPoolExecutor disk = new ThreadPoolExecutor(0, 1, 15, TimeUnit.SECONDS,
+        new LinkedBlockingQueue<>(), Thread.ofPlatform().name("schematic-library-files").daemon(true).factory());
     private final ExecutorService workers = Executors.newFixedThreadPool(2, Thread.ofPlatform()
         .priority(Thread.MIN_PRIORITY).name("schematic-library-work-", 1).daemon(true).factory());
     private final Set<Runnable> listeners = new LinkedHashSet<>();
@@ -54,7 +54,10 @@ public final class Library implements AutoCloseable {
         read(LibraryFilesStore::latest, item -> nextUndo = item);
     }
 
-    Library(Features features) { this.features = features; }
+    Library(Features features) {
+        this.features = features;
+        host = new GameSchematics(root, features);
+    }
 
     public String t(String en, String zh) { return Features.text(en, zh); }
     public boolean browser() { return features.enabled(BROWSER); }
@@ -63,7 +66,7 @@ public final class Library implements AutoCloseable {
     public boolean editor() { return features.enabled(EDITOR); }
     public boolean history() { return features.enabled(HISTORY); }
     public Path root() { return root; }
-    public BlockCatalog catalog() { return catalog; }
+    public BlockCatalog catalog() { return BlockCatalog.loadDefault(); }
     public OrderedWork work() { return work; }
 
     /** Comparison views identify the schematic by its embedded name and show its source separately. */
@@ -105,7 +108,7 @@ public final class Library implements AutoCloseable {
     public ReviewSession reviews() {
         var session = reviews.get();
         if (session == null) {
-            session = new ReviewSession(catalog, work);
+            session = new ReviewSession(catalog(), work);
             reviews = new SoftReference<>(session);
         }
         return session;
@@ -113,8 +116,9 @@ public final class Library implements AutoCloseable {
 
     public List<SchematicInput> inputs() { return current.ordered(); }
     public boolean ready() { return current != FileIndex.Snapshot.EMPTY; }
+    public Path localPath(Schematic s) { return host.path(s); }
     public SchematicInput input(Schematic s) {
-        Path path = host.path(s);
+        Path path = localPath(s);
         return path == null ? null : current.files().get(path);
     }
     public Schematic nativeFor(SchematicInput input) { return host.registered(input); }
@@ -125,6 +129,32 @@ public final class Library implements AutoCloseable {
     }
     public void onChange(Runnable listener) { listeners.add(listener); }
     public void removeListener(Runnable listener) { listeners.remove(listener); }
+
+    void start() {
+        if (browser()) {
+            refresh();
+        } else if (Vars.dataDirectory.child("schematic-library").exists()) {
+            // Stock browsing needs no startup index. Still settle interrupted operations
+            // before the player can act on files left over from a previous session.
+            submit(disk, () -> {
+                var change = recover();
+                return change.changed().isEmpty() ? null : new Update(index.changed(change.changed()), change, null);
+            }, result -> {
+                if (result != null) {
+                    publish(result);
+                    refreshUndo();
+                }
+            }, this::error);
+        }
+    }
+
+    private Change recover() throws IOException {
+        if (recovered) return new Change(List.of(), null);
+        Files.createDirectories(root);
+        Change recovery = store.reconcile();
+        recovered = true;
+        return recovery;
+    }
 
     public void refresh() { refresh(() -> {}); }
 
@@ -138,14 +168,10 @@ public final class Library implements AutoCloseable {
 
     private void scan(boolean reopen, Runnable done, Consumer<Throwable> failure) {
         submit(disk, () -> {
-            Change recovery = new Change(List.of(), null);
-            if (!recovered) {
-                Files.createDirectories(root);
-                recovery = store.reconcile();
-                recovered = true;
-            }
+            Change recovery = recover();
             return new Update(index.scan(reopen), recovery, null);
         }, result -> {
+            if (!ready()) refreshUndo();
             if (!reopen || !ready() || !current.ordered().equals(result.snapshot().ordered())) publish(result);
             done.run();
         }, failure);
@@ -156,7 +182,6 @@ public final class Library implements AutoCloseable {
     private void publish(Update result) {
         FileIndex.Snapshot previous = current;
         current = result.snapshot();
-        if (previous == FileIndex.Snapshot.EMPTY) refreshUndo();
         try {
             // On startup the host may already hold a file removed by journal recovery.
             host.reconcile(previous, current, Set.copyOf(result.change().changed()));
@@ -212,6 +237,22 @@ public final class Library implements AutoCloseable {
     }
     public void archiveMode(ArchiveMode mode) {
         Core.settings.put(ARCHIVE_METHOD, mode == ArchiveMode.APPEND_ARCHIVED_EXTENSION);
+    }
+
+    /** The stock list has no file index. Check just the clicked plan before archiving its original bytes. */
+    public void archiveNative(Schematic row) {
+        Path path = localPath(row);
+        read(files -> {
+            StoredPaths.requireUnlinked(path);
+            return SchematicInput.read(Files.readAllBytes(path), path);
+        }, input -> {
+            Schematic fresh = host.decode(input);
+            if (fresh == null || !GameSchematics.samePreview(row, fresh)) {
+                Vars.ui.showInfo(t("The file no longer matches the preview.", "文件与预览不符。"));
+                return;
+            }
+            archive(input, () -> {});
+        });
     }
 
     public void archive(SchematicInput input, Runnable done) {

@@ -27,7 +27,7 @@ class BatchPlanTest {
         var data = MschSchematic.create(5, 5, Map.of("name", name, "labels", labels),
             List.of(MschSchematic.tile("conveyor", 1, 1, null, 0, 2)));
         var path = Files.write(root.resolve(name + ".msch"), MschSchematic.write(data));
-        return new BrowseEntry(null, SchematicInput.read(path), catalog, ignored -> null);
+        return new BrowseEntry(null, SchematicInput.read(path), catalog, ignored -> null, true);
     }
 
     @Test void onlyCurrentResultsParticipateAndAStrokeIsIdempotent() throws IOException {

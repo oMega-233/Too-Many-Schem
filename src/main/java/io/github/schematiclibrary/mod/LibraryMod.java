@@ -31,7 +31,7 @@ public final class LibraryMod extends Mod {
                 library.close();
                 if (library.displays()) DisplayOverlay.disposeAll();
             });
-            library.refresh();
+            library.start();
         });
     }
 }

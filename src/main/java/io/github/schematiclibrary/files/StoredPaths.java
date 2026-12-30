@@ -24,7 +24,7 @@ public final class StoredPaths {
     }
 
     /** A parent may have become a link or junction since discovery, including during a restart. */
-    static void requireUnlinked(Path path) throws IOException {
+    public static void requireUnlinked(Path path) throws IOException {
         if (!unlinked(path)) throw new IOException("A symbolic link or junction redirects this path: " + path);
     }
 

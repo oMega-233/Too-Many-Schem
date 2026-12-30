@@ -183,7 +183,7 @@ final class DetailHud extends WidgetGroup {
         navigationButton("@editor.export", icons ? Icon.upload : null, view::export)
             .setDisabled(() -> view.preview == null || !view.problem.isEmpty());
         navigationButton("@edit", icons ? Icon.edit : null, view.config::metadata)
-            .setDisabled(() -> !view.editable || view.busy());
+            .setDisabled(() -> !(view.editable || view.nativeMetadata) || view.busy());
     }
 
     private TextButton navigationButton(String key, Drawable icon, Runnable action) {

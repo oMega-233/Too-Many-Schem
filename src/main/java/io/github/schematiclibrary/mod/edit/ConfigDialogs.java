@@ -21,19 +21,23 @@ import arc.scene.ui.layout.Table;
 import arc.scene.ui.layout.Scl;
 import arc.struct.Seq;
 import arc.util.Align;
+import arc.util.Reflect;
 import io.github.mindustrysim.MschSchematic.ContentRef;
 import io.github.mindustrysim.MschSchematic.LogicConfig;
+import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.inspect.ReadOnlyConfig;
 import mindustry.Vars;
 import mindustry.ctype.ContentType;
 import mindustry.ctype.MappableContent;
 import mindustry.ctype.UnlockableContent;
+import mindustry.game.Schematic;
 import mindustry.gen.Icon;
 import mindustry.graphics.Pal;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
 import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
+import mindustry.ui.dialogs.SchematicsDialog;
 import mindustry.world.Block;
 import mindustry.world.blocks.defense.Door;
 import mindustry.world.blocks.defense.TargetDummy;
@@ -358,6 +362,11 @@ final class ConfigDialogs {
     }
 
     void tags(Table row) {
+        if (view.nativeMetadata) {
+            Reflect.invoke(SchematicsDialog.class, Vars.ui.schematics, "buildTags",
+                new Object[]{view.preview, row}, Schematic.class, Table.class);
+            return;
+        }
         var state = view.draft.state();
         var labels = new DraftTags(state.tags());
         labels.build(row, true, view.editable ? () -> {
@@ -368,6 +377,14 @@ final class ConfigDialogs {
     }
 
     void metadata() {
+        if (view.nativeMetadata) {
+            Vars.ui.schematics.showEdit(view.preview);
+            Dialogs.top().hidden(() -> {
+                view.summary.rebuild();
+                view.lib.refresh();
+            });
+            return;
+        }
         var state = view.draft.state();
         var tags = state.tags();
         var labels = new DraftTags(tags);

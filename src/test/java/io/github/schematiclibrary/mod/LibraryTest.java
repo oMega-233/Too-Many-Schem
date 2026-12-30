@@ -6,7 +6,7 @@ import arc.struct.Seq;
 import arc.struct.StringMap;
 import mindustry.game.Schematic;
 import io.github.mindustrysim.MschSchematic;
-import io.github.schematiclibrary.schematic.BlockCatalog;
+import io.github.schematiclibrary.compare.OrderedWork;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -69,7 +69,7 @@ class LibraryTest {
     }
 
     @Test void revisionsArePathSpecificAndReusedOnlyForExactFiles(@TempDir Path directory) throws IOException {
-        var index = new FileIndex(directory, BlockCatalog.loadDefault());
+        var index = new FileIndex(directory, OrderedWork.SERIAL);
         var a = directory.resolve("a.msch");
         var b = directory.resolve("b.MSCH");
         var c = directory.resolve("界面.txt");
@@ -100,7 +100,7 @@ class LibraryTest {
 
     @Test void reopeningReusesStableFilesButExplicitRefreshHonorsEqualTimestampRewrites(@TempDir Path dir)
             throws IOException {
-        var index = new FileIndex(dir, BlockCatalog.loadDefault());
+        var index = new FileIndex(dir, OrderedWork.SERIAL);
         Path source = Files.write(dir.resolve("changed.msch"), new byte[]{1});
         var stamp = Files.getLastModifiedTime(source);
         var original = index.scan().files().get(source);

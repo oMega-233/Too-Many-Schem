@@ -22,17 +22,11 @@ final class FileIndex {
     private Map<Path, Stamp> stamps = new HashMap<>();
     private final OrderedWork work;
     private final Path root;
-    private final BlockCatalog catalog;
     private final Map<Path, SchematicInput> files = new HashMap<>();
 
-    FileIndex(Path root, BlockCatalog catalog) {
-        this(root, catalog, OrderedWork.SERIAL);
-    }
-
-    FileIndex(Path root, BlockCatalog catalog, OrderedWork work) {
+    FileIndex(Path root, OrderedWork work) {
         this.work = work;
         this.root = root;
-        this.catalog = catalog;
     }
 
     Snapshot scan() throws IOException { return scan(false); }
@@ -64,7 +58,7 @@ final class FileIndex {
     private SchematicInput read(Path path) {
         SchematicInput old = files.get(path);
         SchematicInput input = SchematicInput.read(path, old);
-        return input == old ? old : input.assessLegacyConfigs(catalog);
+        return input == old ? old : input.assessLegacyConfigs(BlockCatalog.loadDefault());
     }
 
     private Snapshot snapshot(List<Path> paths) {

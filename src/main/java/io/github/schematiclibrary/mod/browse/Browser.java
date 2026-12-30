@@ -80,7 +80,7 @@ public final class Browser {
         this.lib = lib;
         this.dialog = dialog;
         local = actions == null;
-        index = new BrowseIndex(lib.catalog(), Vars.content::block, actions != null && actions.compact());
+        index = new BrowseIndex(lib.catalog(), Vars.content::block, actions != null && actions.compact(), lib.filters());
         query = index.query;
         rows = index.rows;
         tags = new TagBar(lib, dialog, index, () -> {
@@ -140,7 +140,7 @@ public final class Browser {
             mount();
             lib.reopen();
         });
-        Events.on(Details.Saved.class, event -> {
+        if (lib.editor()) Events.on(Details.Saved.class, event -> {
             if (!open) return;
             justSaved = event.input();
             checkSaved();

@@ -25,9 +25,14 @@ import java.util.Set;
 /** The only adapter allowed to mutate the host registry. All calls run on the app thread. */
 final class GameSchematics {
     private final Path root;
+    private final boolean browser, displays;
     private final Map<Path, Schematic> local = new HashMap<>();
 
-    GameSchematics(Path root) { this.root = root; }
+    GameSchematics(Path root, Features features) {
+        this.root = root;
+        browser = features.enabled(Features.Feature.BROWSER);
+        displays = features.enabled(Features.Feature.DISPLAYS);
+    }
 
     static boolean binary(Path path) {
         return path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".msch");
@@ -58,12 +63,15 @@ final class GameSchematics {
 
     // Schematics.add/remove perform real writes/deletes. Only update their in-memory counterparts.
     void reconcile(FileIndex.Snapshot before, FileIndex.Snapshot now, Set<Path> touched) {
+        // With the stock browser, database scans must never change the host registry.
+        // Publish only files actually written, archived or restored by this mod.
+        if (!browser && touched.isEmpty()) return;
         local.clear();
         boolean changed = false;
         var replaced = new HashMap<Path, Schematic>();
         for (Schematic item : Vars.schematics.all().copy()) {
             Path path = path(item);
-            if (path == null) continue;
+            if (path == null || !browser && !touched.contains(path)) continue;
             SchematicInput old = before.files().get(path);
             if (touched.contains(path) || old != null && old != now.files().get(path)) {
                 Vars.schematics.all().remove(item, true);
@@ -76,7 +84,7 @@ final class GameSchematics {
         }
         for (SchematicInput input : now.ordered()) {
             Path path = input.source().orElseThrow();
-            if (local.containsKey(path) || !binary(path)) continue;
+            if (!browser && !touched.contains(path) || local.containsKey(path) || !binary(path)) continue;
             Schematic item = decode(input);
             if (item == null) continue;
             item.file = new Fi(path.toFile());
@@ -87,7 +95,7 @@ final class GameSchematics {
             changed = true;
         }
         replaced.forEach((path, previous) -> {
-            if (replacePreview(previous, local.get(path))) {
+            if (replacePreview(previous, local.get(path)) && displays) {
                 var old = before.files().get(path);
                 if (old != null) DisplayOverlay.retainPreview(old, now.files().get(path));
             }

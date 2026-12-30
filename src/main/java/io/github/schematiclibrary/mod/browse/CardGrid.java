@@ -460,10 +460,7 @@ final class CardGrid extends WidgetGroup {
                 incoming.actions().accept(buttons, entry.input);
                 return;
             }
-            // The native pencil reserializes its entire in-memory layout. Avoid dropping
-            // missing blocks when the game has only decoded part of the source.
-            if (local && s != null && entry.input.schematic()
-                .filter(doc -> doc.tiles.size() == s.tiles.size && ContentBindings.canEdit(doc)).isPresent()) {
+            if (local && ContentBindings.canEditMetadata(s, entry.input)) {
                 buttons.button(Icon.pencil, Styles.emptyi, () -> {
                     dialog.showEdit(s);
                     Dialogs.top().hidden(lib::refresh);

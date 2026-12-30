@@ -27,7 +27,7 @@ class NativeBrowseTest {
     private final I18NBundle bundle = Core.bundle;
     private final ContentLoader content = Vars.content;
     private final boolean headless = Vars.headless;
-    private final BrowseIndex index = new BrowseIndex(BlockCatalog.loadDefault(), name -> null, false);
+    private final BrowseIndex index = new BrowseIndex(BlockCatalog.loadDefault(), name -> null, false, true);
 
     @BeforeEach void setup() {
         Core.bundle = I18NBundle.createEmptyBundle();
