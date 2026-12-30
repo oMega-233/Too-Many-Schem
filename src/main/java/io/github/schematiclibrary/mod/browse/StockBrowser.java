@@ -23,7 +23,7 @@ final class StockBrowser {
             return;
         }
         // On an unfamiliar client the ordinary mount can still adopt the native controls.
-        Log.debug("Schematic Library: using the client's default schematic list setup.");
+        Log.debug("Too Many Schem: using the client's default schematic list setup.");
     }
 
     private static boolean isStockShow(Object listener) {

@@ -36,8 +36,8 @@ jobs:
       - run: ./gradlew --no-daemon build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: schematic-library
-          path: build/libs/schematic-library.jar
+          name: too-many-schem
+          path: build/libs/too-many-schem.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -51,13 +51,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: schematic-library
+          name: too-many-schem
       - name: Create a draft for manual review
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "v$VERSION" schematic-library.jar \
+          gh release create "v$VERSION" too-many-schem.jar \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Schematic Library $VERSION [v160.9]" --generate-notes \
-            --notes 'Desktop client only. Download schematic-library.jar, import it under Mods, then restart Mindustry. Back up your schematics before bulk edits or merges.'
+            --title "Too Many Schem $VERSION [v160.9]" --generate-notes \
+            --notes 'Desktop client only. Download too-many-schem.jar, import it under Mods, then restart Mindustry. Back up your schematics before bulk edits or merges.'

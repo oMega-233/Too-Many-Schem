@@ -92,7 +92,7 @@ def relocate = tasks.register('relocateMod') {
 jar.enabled = false
 def modJar = tasks.register('modJar', Jar) {
     group = 'distribution'
-    archiveFileName = 'schematic-library.jar'
+    archiveFileName = 'too-many-schem.jar'
     dependsOn relocate
     from relocated
     from sourceSets.main.output.resourcesDir

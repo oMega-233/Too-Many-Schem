@@ -1,4 +1,4 @@
-# Schematic Library quick reference
+# Too Many Schem quick reference
 
 [简体中文](guide.zh-CN.md) · [Project home](../README.md) · 0.2 · Mindustry 160.9 desktop
 
@@ -20,7 +20,7 @@ Try checking **Mlog** and searching for `drawflush` to find schematics that use 
 
 **1. Pick a block.** The panel starts open at bottom right. Use the funnel at the top to bring it back. Results must match all active filters.
 
-![Set size limits below the tags. Use the funnel to toggle the palette. Left-click to require a block or right-click to exclude it with a red frame.](quick/en/filter.png)
+![Use the funnel to toggle the palette. Left-click to require a block or right-click to exclude it with a red frame.](quick/en/filter.png)
 
 **2. Set a range.** Hover to preview. Click to filter and keep the controls open. To adjust a range, click a selected icon or hold a block in the palette. For Titanium Conveyor, drag the sliders or enter 20 and 30. Click **=** for exactly 20.
 
@@ -28,11 +28,11 @@ Try checking **Mlog** and searching for `drawflush` to find schematics that use 
 
 ## Batch actions
 
-**1. Filter, then click Batch.** All matches start selected, including those offscreen.
+**1. Filter, then click Batch.** Gold borders mark selected cards. All matches start selected, including those offscreen.
 
 ![Left-click a tag to include it or right-click to exclude it. Open Batch at the top right.](quick/en/batch.png)
 
-**2. Click or drag across cards.** Start on a checked card to deselect, or an unchecked one to select. Press Esc or click Batch again to exit.
+**2. Click or drag across cards.** Start on a selected card to deselect, or an unselected one to select. Press Esc or click Batch again to exit.
 
 ![Dragging across the first three leaves 12 selected. Toggle all at the top of the menu or choose an action below.](quick/en/sweep.png)
 
@@ -90,6 +90,8 @@ Supported drawings show a still on the card. Open cards marked **GIF** to see th
 
 ![Set Processors to Full to compare code. Set Max extra to 0 for exact matches only, or raise it for near matches. Archive left and Archive right act immediately.](quick/en/compare.png)
 
+Both tabs show pairs with fewer ignored differences first. The **gray crossed-out eye** counts ignored block and configuration differences and disappears at zero. Gold **`+N`** counts extra blocks. Groups use the first pair shown.
+
 Messages and processors always use **Full** if information blocks make up more than half of the original schematic or it has at most three other blocks.
 
 **2. Inspect a difference.** **Diff** outlines block and configuration differences in red, even when ignored. Uncheck **Power** and leave **Max extra** at 2. The same pair moves from **Exact** to **Near**.
@@ -119,3 +121,5 @@ Main menu → **Database → Operation history → Recovery**. Click **Restore**
 ![The top line identifies the next undo. Recovery entries are grouped by date, with Undo and Clear history below.](quick/en/history.png)
 
 **Clear history** removes recovery entries. Archived files remain on disk.
+
+Toggle features under **Settings → Too Many Schem** and restart. Turn off **Archive and operation history** to restore the game’s normal Delete action in the library.

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Schematic Library is an independent client mod for [Mindustry](https://github.com/Anuken/Mindustry).
+Too Many Schem is an independent client mod for [Mindustry](https://github.com/Anuken/Mindustry).
 
 ## Distributed in the mod
 

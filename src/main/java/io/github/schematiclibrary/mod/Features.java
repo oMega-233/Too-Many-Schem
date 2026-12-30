@@ -50,7 +50,7 @@ final class Features {
     }
 
     void installSettings(boolean standalone) {
-        Vars.ui.settings.addCategory(text("Schematic Library", "蓝图库"), Icon.book,
+        Vars.ui.settings.addCategory(text("Too Many Schem", "蓝图库增强"), Icon.book,
             table -> populate(table, standalone));
     }
 

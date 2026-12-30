@@ -9,7 +9,7 @@ import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-OUT = ROOT / "build" / "schematic-library-guide.html"
+OUT = ROOT / "build" / "too-many-schem-guide.html"
 
 
 def screenshot(match):
@@ -49,7 +49,7 @@ def edition(lang, filename):
 PAGE = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>蓝图库操作速查 · Schematic Library quick reference</title>
+<title>蓝图库增强操作速查 · Too Many Schem quick reference</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#14161b;color:#e7e8eb;font:17px/1.75 system-ui,sans-serif}
 header{position:sticky;top:0;background:#191c22;border-bottom:2px solid #ffd37f;z-index:1}
@@ -69,7 +69,7 @@ dialog::backdrop{background:#000d}dialog img{width:clamp(980px,98vw,154vh);curso
 nav{position:static;display:flex;flex-wrap:wrap;gap:0 16px;font-size:14px;margin-bottom:20px}
 nav span{display:none}.bar{gap:10px}b{font-size:13px}}
 </style></head><body>
-<header><div class="bar"><b>Schematic Library</b>
+<header><div class="bar"><b>Too Many Schem · 蓝图库增强</b>
 <button lang="zh-CN" aria-pressed="true">简体中文</button>
 <button lang="en" aria-pressed="false">English</button></div></header>
 GUIDES
