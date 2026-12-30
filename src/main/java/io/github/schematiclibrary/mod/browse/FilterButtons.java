@@ -20,7 +20,7 @@ import mindustry.ui.Styles;
 
 /** Change only the native frame. Never recolor a block icon or rewrite a tag. */
 final class FilterButtons {
-    static final TextButtonStyle excluded = new TextButtonStyle(Styles.togglet);
+    private static final TextButtonStyle excluded = new TextButtonStyle(Styles.togglet);
     static {
         excluded.checked = excluded.checkedOver = excluded.down = Tex.buttonRed;
     }

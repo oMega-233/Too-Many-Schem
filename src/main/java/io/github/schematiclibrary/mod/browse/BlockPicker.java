@@ -1,6 +1,7 @@
 package io.github.schematiclibrary.mod.browse;
 
 import arc.Core;
+import arc.graphics.Color;
 import arc.input.KeyCode;
 import arc.scene.Element;
 import arc.scene.event.ElementGestureListener;
@@ -349,8 +350,8 @@ final class BlockPicker extends Table {
         void updateAvailability() {
             Range range = query.blocks.get(key);
             icon.color.a = !options.available.contains(key) && range == null ? 0.28f : 1f;
-            var style = Range.absent.equals(range) ? FilterButtons.excluded : Styles.selecti;
-            if (getStyle() != style) setStyle(style);
+            // Tint the native square background. The icon keeps its own color.
+            setColor(Range.absent.equals(range) ? Pal.remove : Color.white);
             setChecked(range != null);
             if (!removal) updateBadge(range == null ? "" : range.badge());
         }
@@ -427,7 +428,7 @@ final class BlockPicker extends Table {
             });
             if (hidden == null) clicked(KeyCode.mouseRight, exclude);
             else {
-                FilterButtons.mark(icon, () -> hidden.contains(key));
+                FilterButtons.mark(icon, () -> hidden.contains(key) && Range.absent.equals(query.blocks.get(key)));
                 new HoldClick(this, KeyCode.mouseRight, exclude, () -> {
                     if (hidden.toggle(key)) exclude.run();
                     else if (Range.absent.equals(query.blocks.get(key))) removeFilter(key);

@@ -1,9 +1,11 @@
 package io.github.schematiclibrary.mod.browse;
 
 import arc.Core;
+import arc.graphics.Color;
 import arc.scene.Element;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
+import arc.scene.event.Touchable;
 import arc.scene.ui.Image;
 import arc.scene.ui.Label;
 import arc.scene.ui.Slider;
@@ -48,7 +50,12 @@ final class RangePanel extends Table {
         bounds.add(min).name("range-min").width(72).row();
         bounds.add(lib.t("At most", "最多")).fontScale(.85f).left();
         bounds.add(high).name("range-high").growX().minWidth(0);
-        bounds.add(max).name("range-max").width(72);
+        max.name = "range-max";
+        var hint = new Table();
+        hint.touchable = Touchable.disabled;
+        hint.left().add("∞").fontScale(1.35f).color(Color.lightGray).padLeft(8).padBottom(4);
+        hint.visible(() -> max.getText().isEmpty() && !max.hasKeyboard());
+        bounds.stack(max, hint).width(72);
         row();
         table(t -> {
             t.defaults().height(34).growX().uniformX().pad(1);
@@ -95,7 +102,6 @@ final class RangePanel extends Table {
         var field = new TextField();
         field.setProgrammaticChangeEvents(false);
         field.setMaxLength(7);
-        if (!lower) field.setMessageText("∞");
         field.setValidator(s -> !lower && (s.isBlank() || s.equals("∞")) || s.matches("[0-9]{1,7}"));
         field.changed(() -> {
             if (!field.isValid()) return;
