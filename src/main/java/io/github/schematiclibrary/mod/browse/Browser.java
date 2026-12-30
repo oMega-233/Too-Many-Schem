@@ -261,11 +261,10 @@ public final class Browser {
             }
         };
         body = new Table();
-        var strip = body.table().growX().get();
+        chips = body.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(local ? 48 : 6).get();
         body.row();
-        chips = strip.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(6).get();
-        if (local) tags.addHelp(strip, body);
         body.add(content).grow();
+        if (local) body.addChild(tags.help().visible(() -> selection == null));
         Cell<?> slot = dialog.cont.getCell(pane);
         slot.setElement(body);
         showResults();

@@ -3,9 +3,9 @@ package io.github.schematiclibrary.mod.browse;
 import arc.Core;
 import arc.graphics.Color;
 import arc.input.KeyCode;
+import arc.scene.event.Touchable;
 import arc.scene.ui.Button;
 import arc.scene.ui.ImageButton;
-import arc.util.Align;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
@@ -77,40 +77,53 @@ final class TagBar {
         rebuild();
     }
 
-    void addHelp(Table strip, Table body) {
+    /** Overlay the results without adding a row or intercepting input outside the controls. */
+    Table help() {
+        var overlay = new Table().top().right();
+        overlay.setFillParent(true);
+        overlay.touchable = Touchable.childrenOnly;
+        overlay.marginRight(8);
         var info = new Button(Styles.togglet);
         info.image(Icon.infoSmall).size(20);
-        strip.add(info).name("filter-help").size(36).padRight(8);
-        var hints = body.table().growX().get();
-        body.row();
+        overlay.add(info).name("filter-help").size(36).right().padTop(2).row();
         String message = lib.t("""
-            [accent]Tags[]   Left-click to include or clear · Right-click to exclude
-            Hold right-click on a tag to toggle default exclusion in either view
-            [accent]Pencil[]   Drag tags to reorder · Click a count to filter
-            [accent]Arrow[]   Click for this visit · Hold to remember the new state
-            [accent]Info[]   Click to pin or unpin these tips""", """
-            [accent]标签[]　左键选中或取消 · 右键排除
-            长按右键切换默认隐藏，标签栏和编辑页都可操作
-            [accent]铅笔[]　拖动标签排序 · 点击数量筛选
-            [accent]箭头[]　短按仅本次切换 · 长按记住切换后的状态
-            [accent]提示[]　点击 i 固定或收起说明""");
-        if (lib.filters()) message += lib.t("\n[accent]Blocks[]   Hold right-click to toggle default exclusion",
-            "\n[accent]方块[]　长按右键切换默认隐藏");
-        String guide = message;
+            [accent]Tags[]
+            Left-click to toggle
+            Right-click to exclude
+            [accent]Edit tags[]
+            Drag to reorder
+            Click a count to filter
+            [accent]Arrow[]
+            Click for this visit
+            Hold to remember
+            [accent]Info[]   Click to pin""", """
+            [accent]标签[]　左键切换
+            　　　　　右键排除
+            [accent]编辑[]　拖动排序
+            　　　　　点数量筛选
+            [accent]箭头[]　短按仅本次
+            　　　　　长按记住状态
+            [accent]提示[]　点击固定或收起""");
+        message += lib.filters()
+            ? lib.t("\n[accent]Tags & blocks[]\nHold RMB to hide", "\n[accent]标签和方块[]\n长按右键切换默认隐藏")
+            : lib.t("\n[accent]Tags[]\nHold RMB to hide", "\n[accent]标签[]　长按右键默认隐藏");
+        var hints = overlay.table(Styles.black9).name("filter-hints").right().padTop(4).get();
+        hints.margin(10);
+        hints.add(message).fontScale(.88f).width(200).wrap();
+        hints.visible = false;
         info.clicked(() -> {
             helpPinned = !helpPinned;
             dismissHover = !helpPinned;
             Core.settings.put(helpKey, helpPinned);
         });
-        hints.update(() -> {
+        info.update(() -> {
             if (!info.hasMouse()) dismissHover = false;
             boolean visible = helpPinned || info.hasMouse() && !dismissHover;
             info.setChecked(visible);
             info.setColor(visible ? Pal.accent : Color.white);
-            if (visible == hints.getChildren().any()) return;
-            if (visible) hints.add(guide).fontScale(.88f).labelAlign(Align.right).right().growX().wrap().padRight(10).padBottom(5);
-            else hints.clearChildren();
+            hints.visible = visible;
         });
+        return overlay;
     }
 
     void restoreDefaults() {
