@@ -87,26 +87,22 @@ final class TagBar {
         info.image(Icon.infoSmall).size(20);
         overlay.add(info).name("filter-help").size(36).right().padTop(2).row();
         String message = lib.t("""
-            [accent]Tags[]
-            Left-click to toggle
-            Right-click to exclude
-            [accent]Edit tags[]
-            Drag to reorder
-            Click a count to filter
-            [accent]Arrow[]
-            Click for this visit
-            Hold to remember
-            [accent]Info[]   Click to pin""", """
-            [accent]标签[]　左键切换
-            　　　　　右键排除
-            [accent]编辑[]　拖动排序
-            　　　　　点数量筛选
-            [accent]箭头[]　短按仅本次
-            　　　　　长按记住状态
-            [accent]提示[]　点击固定或收起""");
-        message += lib.filters()
-            ? lib.t("\n[accent]Tags & blocks[]\nHold RMB to hide", "\n[accent]标签和方块[]\n长按右键切换默认隐藏")
-            : lib.t("\n[accent]Tags[]\nHold RMB to hide", "\n[accent]标签[]　长按右键默认隐藏");
+            [accent]LMB[] to select
+            [accent]RMB[] to exclude
+            [accent]Drag[] tags to reorder
+            [accent]Click a count[] to filter
+            [accent]Hold RMB[]: hide tag""", """
+            [accent]左/右键[]选择/反选
+            [accent]拖动[]标签排序，[accent]点数量[]筛选
+            [accent]右键长按[]标签隐藏""");
+        if (lib.filters()) message += "\n" + lib.t("""
+            [accent]Click[] a block to include
+            [accent]RMB[] to exclude
+            [accent]Hold LMB[]: set range
+            [accent]Hold RMB[]: hide block""", """
+            [accent]点击建造面板[]筛选包含建筑
+            [accent]右键[]排除，[accent]长按[]设置数量
+            [accent]右键长按[]隐藏建筑""");
         var hints = overlay.table(Styles.black9).name("filter-hints").right().padTop(4).get();
         hints.margin(10);
         hints.add(message).fontScale(.88f).width(200).wrap();
