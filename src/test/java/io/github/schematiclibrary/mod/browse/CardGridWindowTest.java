@@ -1,6 +1,8 @@
 package io.github.schematiclibrary.mod.browse;
 
 import arc.input.KeyCode;
+import io.github.schematiclibrary.mod.browse.BlockPicker.Results.Fit;
+import io.github.schematiclibrary.mod.browse.BlockPicker.Results.Header;
 import io.github.schematiclibrary.mod.browse.CardGrid.Window;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +31,29 @@ class CardGridWindowTest {
         assertEquals(2, CardGrid.columns(655));
         assertEquals(656f, CardGrid.paneWidth(686));
         assertEquals(864f, CardGrid.paneWidth(1000));
+    }
+
+    @Test
+    void batchUsesFreeSpaceBeforeResizingThePalette() {
+        // 1280x800 with the search and tag rows visible.
+        var normal = Fit.measure(1, 654, 0, false, Header.IDLE);
+        var batch = Fit.measure(1, 654, 208, false, Header.IDLE);
+        assertEquals(new Fit(1, 1, 1), normal);
+        assertEquals(normal, batch);
+        var hover = Fit.measure(1, 654, 208, false, Header.HOVER);
+        assertEquals(batch.palette(), hover.palette());
+        assertTrue(hover.menu() * 208 + 458 * hover.palette() <= 654);
+        assertEquals(normal, Fit.measure(1, 740, 208, true, Header.PINNED));
+    }
+
+    @Test
+    void pinnedMenuClearsTheSliderAndKeepsColumnsStableAcrossTheFirstFilter() {
+        var before = Fit.measure(1, 654, 208, false, Header.PINNED);
+        var after = Fit.measure(1, 614, 208, true, Header.PINNED);
+        assertEquals(before, after);
+        assertEquals(1f, after.normal());
+        assertEquals(614f / (504 + 208), after.palette());
+        assertEquals(after.palette(), after.menu());
     }
 
     @Test
