@@ -474,16 +474,16 @@ final class CardGrid extends WidgetGroup {
             if (entry.input != null && lib.history()) {
                 buttons.button(Icon.trash, Styles.emptyi, () -> lib.archive(entry.input, () -> {}))
                     .tooltip(lib.t("Archive", "归档"));
-            } else if (local && s != null) {
-                buttons.button(Icon.trash, Styles.emptyi, () -> Vars.ui.showConfirm("@confirm", "@schematic.delete.confirm", () -> {
-                    Vars.schematics.remove(s);
-                    lib.refresh();
-                })).tooltip("@save.delete");
             } else if (s != null && s.hasSteamID()) {
                 buttons.button(Icon.link, Styles.emptyi, () -> Vars.platform.viewListing(s)).tooltip("@view.workshop");
             } else if (s != null && s.mod != null) {
                 buttons.button(Icon.trash, Styles.emptyi, () ->
                     Vars.ui.showInfo(Core.bundle.format("mod.item.remove", s.mod.meta.displayName))).tooltip("@save.delete");
+            } else if (local && s != null) {
+                buttons.button(Icon.trash, Styles.emptyi, () -> Vars.ui.showConfirm("@confirm", "@schematic.delete.confirm", () -> {
+                    Vars.schematics.remove(s);
+                    lib.refresh();
+                })).tooltip("@save.delete");
             }
         }
     }

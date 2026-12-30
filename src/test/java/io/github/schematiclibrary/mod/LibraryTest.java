@@ -54,11 +54,12 @@ class LibraryTest {
             assertFalse(second.enabled(DISPLAYS));
             assertFalse(second.enabled(EDITOR));
             assertTrue(second.enabled(HISTORY));
-            assertTrue(second.enabled(MANAGEMENT));
             Core.settings.put(BROWSER.key, true);
             Core.settings.put(RETRY.key, false);
             Core.settings.put(CLIPBOARD.key, true);
+            Core.settings.put(HISTORY.key, false);
             var third = new Features();
+            assertFalse(third.enabled(HISTORY));
             assertTrue(third.enabled(CLIPBOARD));
             assertFalse(third.enabled(RETRY));
             assertTrue(third.enabled(DISPLAYS));

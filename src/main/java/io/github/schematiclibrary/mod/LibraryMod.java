@@ -24,10 +24,9 @@ public final class LibraryMod extends Mod {
             boolean standalone = old != null && old.enabled();
             features.installSettings(standalone);
             if (!standalone) RetryHooks.install(features.enabled(RETRY), features.enabled(CLIPBOARD));
-            if (!features.enabled(BROWSER) && !features.enabled(MANAGEMENT) && !features.enabled(HISTORY)) return;
             library = new Library(features);
-            if (library.browser() || library.history()) Browser.install(library);
-            if (library.management() || library.history()) Management.install(library);
+            Browser.install(library);
+            Management.install(library);
             Events.on(DisposeEvent.class, ignored -> {
                 library.close();
                 if (library.displays()) DisplayOverlay.disposeAll();

@@ -35,12 +35,10 @@ public final class Management {
         var database = buttons.find(button -> "@database.button".equals(button.text));
         if (database == null || database.submenu == null) return;
         int position = database.submenu.indexOf(button -> "@schematics".equals(button.text)) + 1;
-        if (lib.management()) {
-            database.submenu.insert(position++, new MenuButton(lib.t("Find duplicates", "蓝图查重"), Icon.copy,
-                () -> ReviewDialog.open(lib, ReviewDialog.Mode.DUPLICATES)));
-            database.submenu.insert(position++, new MenuButton(lib.t("Merge libraries", "合并蓝图库"), Icon.download,
-                () -> ReviewDialog.open(lib, ReviewDialog.Mode.MERGE)));
-        }
+        database.submenu.insert(position++, new MenuButton(lib.t("Find duplicates", "蓝图查重"), Icon.copy,
+            () -> ReviewDialog.open(lib, ReviewDialog.Mode.DUPLICATES)));
+        database.submenu.insert(position++, new MenuButton(lib.t("Merge libraries", "合并蓝图库"), Icon.download,
+            () -> ReviewDialog.open(lib, ReviewDialog.Mode.MERGE)));
         if (lib.history()) {
             database.submenu.insert(position, new MenuButton(lib.t("Operation history", "操作历史"), Icon.list,
                 () -> new HistoryDialog(lib).show()));

@@ -80,7 +80,7 @@ final class HistoryDialog extends BaseDialog {
         addCloseButton();
         buttons.button(lib.t("Undo", "撤销"), Icon.undo, this::undoLatest).disabled(b -> latest == null || undoing);
         buttons.button(lib.t("Clear history", "清空撤销记录"), Icon.trash, this::clearRecords).disabled(b -> undoing);
-        Dialogs.shortcuts(this, this::undoLatest, !lib.management() ? null : () ->
+        Dialogs.shortcuts(this, this::undoLatest, () ->
             ReviewDialog.paste(lib, Management.target(lib), ReviewDialog.Mode.CLIPBOARD, changed -> { if (changed) reload(); }));
         shown(this::reload);
     }

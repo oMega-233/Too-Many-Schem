@@ -18,7 +18,6 @@ final class Features {
         FILTERS("Block filter", "方块筛选", BROWSER),
         DISPLAYS("Logic display preview", "逻辑绘图预览", BROWSER),
         EDITOR("Edit in details", "在详情中编辑蓝图", BROWSER),
-        MANAGEMENT("Duplicates and merge", "蓝图查重与合并"),
         HISTORY("Archive and operation history", "可撤销归档与操作历史");
 
         final String en, zh, key;

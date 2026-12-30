@@ -51,7 +51,7 @@ public final class Library implements AutoCloseable {
     public LibraryFilesStore.Item nextUndo() { return nextUndo; }
 
     private void refreshUndo() {
-        if (history() || management()) read(LibraryFilesStore::latest, item -> nextUndo = item);
+        read(LibraryFilesStore::latest, item -> nextUndo = item);
     }
 
     Library(Features features) { this.features = features; }
@@ -61,7 +61,6 @@ public final class Library implements AutoCloseable {
     public boolean filters() { return features.enabled(FILTERS); }
     public boolean displays() { return features.enabled(DISPLAYS); }
     public boolean editor() { return features.enabled(EDITOR); }
-    public boolean management() { return features.enabled(MANAGEMENT); }
     public boolean history() { return features.enabled(HISTORY); }
     public Path root() { return root; }
     public BlockCatalog catalog() { return catalog; }
