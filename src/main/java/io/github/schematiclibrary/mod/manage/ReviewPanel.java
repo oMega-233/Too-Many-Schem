@@ -337,7 +337,12 @@ final class ReviewPanel extends Table {
                     names.add(lib.schematicTitle(right.file())).minWidth(0f).growX().uniformX().ellipsis(true).labelAlign(Align.left);
                 }).minWidth(0f).growX();
             }
-            if (row.extra() > 0) button.add("+" + row.extra()).color(Pal.accent).padLeft(6);
+            int ignored = report.ignored(row);
+            if (ignored > 0) {
+                button.image(Icon.eyeOffSmall).size(16).color(Pal.lightishGray).padLeft(8);
+                button.add(Integer.toString(ignored)).name("review-ignored").color(Pal.lightishGray).padLeft(3);
+            }
+            if (row.extra() > 0) button.add("+" + row.extra()).name("review-extra").color(Pal.accent).padLeft(6);
             list.row();
         }
         if (end < count) list.add().height((count - end) * ROW_HEIGHT).row();

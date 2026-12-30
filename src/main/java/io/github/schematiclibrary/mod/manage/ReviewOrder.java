@@ -4,10 +4,12 @@ import io.github.schematiclibrary.compare.OrderedWork;
 import io.github.schematiclibrary.compare.ProjectionBuilder;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Job;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Row;
+import io.github.schematiclibrary.mod.manage.ReviewSession.RowKey;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Side;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Stage;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +22,7 @@ final class ReviewOrder {
     private final OrderedWork work;
     private final Job job;
     private final Map<Side, Map<String, Integer>> aligned = new ConcurrentHashMap<>();
+    private final Map<RowKey, Integer> ignoredCounts = new HashMap<>();
 
     ReviewOrder(BlockCatalog catalog, OrderedWork work, Job job) {
         this.catalog = catalog;
@@ -27,7 +30,10 @@ final class ReviewOrder {
         this.job = job;
     }
 
-    private record Score(int ignored, int extra, int metadata) {
+    // Merge choices rebuild the visible rows, preserving their keys.
+    Map<RowKey, Integer> ignoredCounts() { return Map.copyOf(ignoredCounts); }
+
+    private record Score(RowKey key, int ignored, int extra, int metadata) {
         boolean near() { return extra > 0; }
     }
 
@@ -35,18 +41,22 @@ final class ReviewOrder {
         .thenComparingInt(Score::ignored).thenComparingInt(Score::extra).thenComparingInt(Score::metadata);
 
     <T> Comparator<T> comparator(List<T> items, Function<T, Row> preview) {
-        if (items.size() < 2 || job.cancelled) return (a, b) -> 0;
+        if (items.isEmpty() || job.cancelled) return (a, b) -> 0;
         job.start(Stage.RESULTS, items.size());
         var scores = work.map(items.size(), () -> job.cancelled, job::completed, i -> {
             Row row = preview.apply(items.get(i));
             Side left = row.left().getFirst(), right = row.right().get(row.defaultRight());
             int ignored = markers(left, right) - row.extra();
-            return new Score(ignored, row.extra(), ProjectionBuilder.metadataDifferences(left.file(), right.file()));
+            return new Score(row.key(), ignored, row.extra(), ProjectionBuilder.metadataDifferences(left.file(), right.file()));
         });
         if (job.cancelled) return (a, b) -> 0;
         // Avoid hashing group members and long canonical keys on every comparison.
         var byItem = new IdentityHashMap<T, Score>(items.size());
-        for (int i = 0; i < items.size(); i++) byItem.put(items.get(i), scores.get(i));
+        for (int i = 0; i < items.size(); i++) {
+            Score score = scores.get(i);
+            byItem.put(items.get(i), score);
+            if (score.ignored() > 0) ignoredCounts.put(score.key(), score.ignored());
+        }
         return Comparator.comparing(byItem::get, priority);
     }
 

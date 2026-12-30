@@ -46,7 +46,15 @@ class ReviewSessionTest {
         var report = session.run(new Job(), new Source(root, List.of(a, b, c, d, e)), null, null, Rules.defaults(), 0);
         assertEquals(List.of(d, a), report.rows().stream().map(row -> row.left().getFirst().file()).toList());
         assertEquals(List.of(a, b, c), report.rows().getLast().left().stream().map(ReviewSession.Side::file).toList());
+        assertEquals(List.of(0, 1), report.rows().stream().map(report::ignored).toList());
         assertEquals(List.of(d, a, c), report.archiveExceptRight(null, 0));
+    }
+
+    @Test void singleMatchStillCountsIgnoredDifferences() throws Exception {
+        var a = wall("a", 1);
+        var b = file("b", tile("copper-wall", 1, 1, null, 0, 0), tile("battery", 2, 1, null, 0, 0));
+        var report = session.run(new Job(), new Source(root, List.of(a, b)), null, null, Rules.defaults(), 0);
+        assertEquals(1, report.ignored(report.rows().getFirst()));
     }
 
     @Test void clipboardRanksFullConfigurationsAndSubtractsParticipatingExtras() throws Exception {
@@ -63,7 +71,9 @@ class ReviewSessionTest {
         var f = file("f", base, belt);
         var pasted = SchematicInput.read(c.rawBytes(), null);
         var source = new Source(root, List.of(a, b, f, c, d, e));
-        var rows = session.run(new Job(), source, null, pasted, Rules.defaults(), 2).rows();
+        var report = session.run(new Job(), source, null, pasted, Rules.defaults(), 2);
+        var rows = report.rows();
+        assertEquals(List.of(0, 0, 1, 2, 0, 1), rows.stream().map(report::ignored).toList());
         assertEquals(List.of(c, f, b, a, e, d), rows.stream().map(row -> row.right().getFirst().file()).toList());
         assertEquals(List.of(0, 0, 0, 0, 2, 1), rows.stream().map(ReviewSession.Row::extra).toList());
     }
@@ -76,7 +86,8 @@ class ReviewSessionTest {
         var battery = tile("battery", 2, 1, null, 0, 0);
         var b = file("incoming/b", base, battery, tile("battery", 3, 1, null, 0, 0));
         var c = file("incoming/c", base, battery);
-        var plan = session.run(new Job(), new Source(old), new Source(incoming), null, Rules.defaults(), 0).plan();
+        var report = session.run(new Job(), new Source(old), new Source(incoming), null, Rules.defaults(), 0);
+        var plan = report.plan();
         var review = new MergeReview(null, () -> {});
         review.load(plan);
         assertEquals(c.source(), review.pending().getFirst().right().getFirst().file().source());
@@ -84,6 +95,7 @@ class ReviewSessionTest {
         review.choose(review.pending().getFirst().right().getFirst().file(), Decision.EXCLUDE);
         assertEquals(b.source(), review.pending().getFirst().right().getFirst().file().source());
         review.undo();
+        assertEquals(List.of(1, 2), review.pending().stream().map(report::ignored).toList());
         assertEquals(c.source(), review.pending().getFirst().right().getFirst().file().source());
         assertEquals(a.source(), review.pending().getFirst().left().getFirst().file().source());
     }
@@ -503,8 +515,8 @@ class ReviewSessionTest {
 
     @Test void mergePasteIsReadOnlyAndArchiveUndoDoesNotDependOnHistoryMenu() {
         var source = new Source(root, List.of());
-        var full = new ReviewSession.Report(source, null, List.of(), List.of(), null, true);
-        var partial = new ReviewSession.Report(source, null, List.of(), List.of(), null, false);
+        var full = new ReviewSession.Report(source, null, List.of(), List.of(), null, Map.of(), true);
+        var partial = new ReviewSession.Report(source, null, List.of(), List.of(), null, Map.of(), false);
         for (var mode : ReviewDialog.Mode.values()) {
             assertFalse(mode.canWrite(null));
             assertFalse(mode.canWrite(partial));

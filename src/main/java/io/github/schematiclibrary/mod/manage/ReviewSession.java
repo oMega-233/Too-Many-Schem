@@ -97,7 +97,9 @@ public final class ReviewSession {
     }
 
     record Report(Source target, Source incoming, List<Row> rows, List<Issue> issues,
-                  MergePlan plan, boolean complete) {
+                  MergePlan plan, Map<RowKey, Integer> ignoredCounts, boolean complete) {
+        int ignored(Row row) { return ignoredCounts.getOrDefault(row.key(), 0); }
+
         // The selected roots never overlap. In clipboard and local comparisons both sides use the target.
         boolean isIncoming(SchematicInput file) {
             return incoming != null && file.source().orElseThrow().startsWith(incoming.root);
@@ -190,11 +192,11 @@ public final class ReviewSession {
                     clipboardRows(rows, small.getFirst(), large, near.additionalBlocks());
                 else clipboardRows(rows, large.getFirst(), small, near.additionalBlocks());
             }
-            if (clipboard != null && rows.isEmpty()) rows.add(Row.single(clipboard));
             rows.sort(order.comparator(rows, Function.identity()));
+            if (clipboard != null && rows.isEmpty()) rows.add(Row.single(clipboard));
         }
         return new Report(target, incoming, List.copyOf(rows), List.copyOf(issues), plan,
-            result.complete() && !job.cancelled);
+            order.ignoredCounts(), result.complete() && !job.cancelled);
     }
 
     /** The temporary schematic stays on the left. Each library candidate gets its own selectable row. */
