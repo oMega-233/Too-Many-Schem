@@ -315,7 +315,7 @@ final class BlockPicker extends Table {
             }
             if (badge == null) {
                 badge = new Label("", Styles.outlineLabel);
-                badge.color.a = .8f;
+                badge.color.a = .6f;
                 badge.touchable = Touchable.disabled;
                 badge.setAlignment(Align.bottomRight, Align.right);
                 badge.setPosition(Scl.scl(3), Scl.scl(3));
