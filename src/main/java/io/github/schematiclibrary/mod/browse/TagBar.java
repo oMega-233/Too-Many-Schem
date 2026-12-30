@@ -206,8 +206,9 @@ final class TagBar {
         for (String label : labels) {
             var button = FilterButtons.tag(label, query, this::refresh, defaults == null ? null : () -> toggle(label));
             button.name = "tag-" + label;
-            boolean hidden = defaults != null && defaults.contains(label);
-            if (hidden) FilterButtons.mark(button.getLabel(), () -> true);
+            if (defaults != null && defaults.contains(label)) {
+                FilterButtons.mark(button.getLabel(), () -> Boolean.FALSE.equals(query.tags.get(label)));
+            }
             if (expanded) button.getLabelCell().minWidth(0).ellipsis(true);
             buttons.add(button).height(38).pad(2).wrapLabel(false);
             if (expanded) Dialogs.showOverflow(button.getLabel());
