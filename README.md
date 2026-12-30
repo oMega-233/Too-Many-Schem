@@ -7,7 +7,7 @@ Open a schematic, change a sorter or a processor, and save a copy without findin
 
 **Mindustry 160.9 · Desktop client · English and Simplified Chinese**
 
-By **oMega / 欧米茄**
+By **oMega**
 
 ![Schematic details with an editable layout, two bridge links and the build palette](screenshots/editor.png)
 
@@ -17,10 +17,6 @@ Download **too-many-schem.jar** from the [releases page](https://github.com/oMeg
 In Mindustry, open **Mods → Import Mod → Import File**, select the JAR and restart the game.
 The mod runs on the desktop client only. Servers and other players do not need to install it.
 Android and iOS are unsupported.
-
-Upgrading from **Schematic Library**? Replace the old JAR. Both releases use the same mod ID.
-Back up your schematics before your first bulk edit or merge. Keep the
-`schematic-library/` folder in your game data when updating. It holds recovery records.
 
 ## Find a schematic
 
