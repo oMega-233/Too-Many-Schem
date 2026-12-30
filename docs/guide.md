@@ -12,9 +12,11 @@ Open **Database → Schematics** from the main menu or use Schematics in a match
 
 Try checking **Mlog** and searching for `drawflush` to find schematics that use this drawing instruction.
 
-**Hide by default.** Click the pencil beside the tags and check a tag to hide its schematics. Left-click the crossed-out red tag to reveal them until you reopen the library or reset filters. This preference stays on your device.
+**Hide by default.** Hold right-click on a tag in either view or a block in the filter panel. A red slash marks a default. Left-click a red frame to lift the exclusion until you reopen the library or reset filters.
 
-![Open Edit tags with the pencil. The slash marks a default. A red frame means the exclusion is active.](quick/en/hidden.png)
+Click the pencil and drag tags to reorder them. Click the arrow to expand or collapse once, or hold to remember the new state. Hover over **i** for tips. Click to pin or unpin them.
+
+![Hold right-click to toggle default exclusion. In Edit tags, drag to reorder or click a count to filter.](quick/en/hidden.png)
 
 ## Block filters
 

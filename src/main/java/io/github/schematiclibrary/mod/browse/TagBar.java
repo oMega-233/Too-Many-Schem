@@ -1,8 +1,11 @@
 package io.github.schematiclibrary.mod.browse;
 
-import arc.scene.Element;
+import arc.Core;
+import arc.graphics.Color;
+import arc.input.KeyCode;
+import arc.scene.ui.Button;
 import arc.scene.ui.ImageButton;
-import arc.scene.ui.Label;
+import arc.util.Align;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.layout.Scl;
 import arc.scene.ui.layout.Table;
@@ -12,6 +15,7 @@ import arc.util.Reflect;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
 import mindustry.gen.Icon;
+import mindustry.graphics.Pal;
 import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 import mindustry.ui.dialogs.SchematicsDialog;
@@ -19,17 +23,19 @@ import mindustry.ui.dialogs.SchematicsDialog;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-/** Tag presentation for all browsers. Only the live library owns defaults and the stock tag manager. */
+/** Tag presentation for all browsers. Only the live library owns defaults and the tag manager. */
 final class TagBar {
     private final Library lib;
     private final BaseDialog dialog;
     private final BrowseIndex index;
     private final BrowseQuery query;
     private final Runnable changed;
-    private final HiddenTags defaults;
+    private static final String expandKey = "schematic-library-tags-expanded";
+    private static final String helpKey = "schematic-library-filter-help";
+    private final HiddenFilters defaults;
     private ScrollPane tagPane;
     private List<String> stockTags = List.of();
-    private boolean expanded;
+    private boolean expanded, helpPinned, dismissHover;
 
     TagBar(Library lib, BaseDialog dialog, BrowseIndex index, Runnable changed) {
         this.lib = lib;
@@ -37,26 +43,86 @@ final class TagBar {
         this.index = index;
         this.query = index.query;
         this.changed = changed;
-        defaults = dialog instanceof SchematicsDialog ? HiddenTags.load() : new HiddenTags();
+        defaults = dialog instanceof SchematicsDialog ? HiddenFilters.tags() : null;
+        open();
     }
 
+    @SuppressWarnings("unchecked") // Arc exposes the existing pencil cell as a raw Cell.
     void mount(ScrollPane pane) {
         tagPane = pane;
         var row = (Table)pane.parent;
-        if (dialog instanceof SchematicsDialog) {
-            ImageButton pencil = row.find(e -> e instanceof ImageButton b && b.getStyle().imageUp == Icon.pencilSmall);
-            if (pencil != null) pencil.clicked(this::extendManager);
+        if (dialog instanceof SchematicsDialog stock) {
+            // A stock resize can reconstruct the original pencil and its click handler.
+            ImageButton old = row.find(e -> e instanceof ImageButton b && b.getStyle().imageUp == Icon.pencilSmall);
+            var pencil = new ImageButton(Icon.pencilSmall);
+            pencil.name = "edit-tags";
+            pencil.clicked(() -> new TagManager(stock, lib, defaults, this::toggle, this::showTag).show());
+            if (old == null) row.add(pencil).size(42).pad(2).tooltip("@schematic.edittags");
+            else row.getCell(old).setElement(pencil);
         }
-        row.button(Icon.downOpen, Styles.emptyTogglei, () -> {
-            expanded = !expanded;
-            rebuild();
-        }).checked(b -> expanded).size(42).tooltip(lib.t("Expand or collapse tags · Right-click a tag to exclude it",
-            "展开或折叠标签 · 右键标签可排除"));
+        var arrow = new ImageButton(Icon.downOpen, Styles.emptyTogglei);
+        row.add(arrow).name("expand-tags").size(42).checked(b -> expanded);
+        new HoldClick(arrow, KeyCode.mouseLeft, () -> expand(false), () -> expand(true));
     }
 
-    void collapse() { expanded = false; }
+    void open() {
+        expanded = Core.settings.getBool(expandKey, false);
+        helpPinned = Core.settings.getBool(helpKey, false);
+        dismissHover = false;
+    }
 
-    void restoreDefaults() { query.restoreHidden(defaults.labels()); }
+    private void expand(boolean remember) {
+        expanded = !expanded;
+        if (remember) Core.settings.put(expandKey, expanded);
+        rebuild();
+    }
+
+    void addHelp(Table strip, Table body) {
+        var info = new Button(Styles.togglet);
+        info.image(Icon.infoSmall).size(20);
+        strip.add(info).name("filter-help").size(36).padRight(8);
+        var hints = body.table().growX().get();
+        body.row();
+        String message = lib.t("""
+            [accent]Tags[]   Left-click to include or clear · Right-click to exclude
+            Hold right-click on a tag to toggle default exclusion in either view
+            [accent]Pencil[]   Drag tags to reorder · Click a count to filter
+            [accent]Arrow[]   Click for this visit · Hold to remember the new state
+            [accent]Info[]   Click to pin or unpin these tips""", """
+            [accent]标签[]　左键选中或取消 · 右键排除
+            长按右键切换默认隐藏，标签栏和编辑页都可操作
+            [accent]铅笔[]　拖动标签排序 · 点击数量筛选
+            [accent]箭头[]　短按仅本次切换 · 长按记住切换后的状态
+            [accent]提示[]　点击 i 固定或收起说明""");
+        if (lib.filters()) message += lib.t("\n[accent]Blocks[]   Hold right-click to toggle default exclusion",
+            "\n[accent]方块[]　长按右键切换默认隐藏");
+        String guide = message;
+        info.clicked(() -> {
+            helpPinned = !helpPinned;
+            dismissHover = !helpPinned;
+            Core.settings.put(helpKey, helpPinned);
+        });
+        hints.update(() -> {
+            if (!info.hasMouse()) dismissHover = false;
+            boolean visible = helpPinned || info.hasMouse() && !dismissHover;
+            info.setChecked(visible);
+            info.setColor(visible ? Pal.accent : Color.white);
+            if (visible == hints.getChildren().any()) return;
+            if (visible) hints.add(guide).fontScale(.88f).labelAlign(Align.right).right().growX().wrap().padRight(10).padBottom(5);
+            else hints.clearChildren();
+        });
+    }
+
+    void restoreDefaults() {
+        if (defaults != null) query.restoreHidden(defaults.labels());
+    }
+
+    private void showTag(String name) {
+        query.tags.clear();
+        restoreDefaults();
+        query.tags.put(name, true);
+        refresh();
+    }
 
     private List<String> nativeTags() {
         Seq<String> tags = Reflect.get(SchematicsDialog.class, dialog, "tags");
@@ -74,19 +140,17 @@ final class TagBar {
     boolean nativeChange() {
         Seq<String> selected = Reflect.get(SchematicsDialog.class, dialog, "selectedTags");
         if (selected.any()) {
-            query.tags.clear();
-            restoreDefaults();
-            query.tags.put(selected.first(), true);
+            showTag(selected.first());
             selected.clear();
-            refresh();
             return false;
         }
         var next = nativeTags();
         var edit = query.editTags(stockTags, next);
         if (edit != null) defaults.rename(edit.old(), edit.replacement());
+        boolean reordered = edit == null && next.size() == stockTags.size() && !next.equals(stockTags);
         stockTags = next;
         rebuild();
-        return true;
+        return !reordered;
     }
 
     private void refresh() {
@@ -98,41 +162,6 @@ final class TagBar {
         if (defaults.toggle(tag)) query.tags.put(tag, false);
         else query.tags.remove(tag, false);
         refresh();
-    }
-
-    private void extendManager() {
-        if (!(Dialogs.top() instanceof BaseDialog manager) || manager == dialog) return;
-        ScrollPane pane = manager.cont.find(e -> e instanceof ScrollPane);
-        if (pane == null || !(pane.getWidget() instanceof Table list)) return;
-        list.update(new Runnable() {
-            private Element lastRow;
-            @Override public void run() {
-                var rows = list.getChildren();
-                if (rows.isEmpty() || rows.peek() == lastRow) return;
-                lastRow = rows.peek();
-                decorate(list);
-            }
-        });
-    }
-
-    private void decorate(Table list) {
-        // A native action or resize rebuilds the rows, including the trailing creation controls.
-        var rows = list.getChildren();
-        var lastRow = rows.peek();
-        for (var row : rows) {
-            if (row == lastRow || !(row instanceof Table group)) continue;
-            for (var child : group.getChildren()) {
-                if (!(child instanceof Table card)) continue;
-                Label title = card.find(element -> element instanceof Label);
-                if (title == null || !(title.parent instanceof Table text)) continue;
-                String tag = title.getText().toString();
-                text.row();
-                text.check(lib.t("Hide by default", "默认隐藏"), null)
-                    .name("hide-tag-" + tag).height(35).left()
-                    .checked(button -> defaults.contains(tag)).get().clicked(() -> toggle(tag));
-                FilterButtons.mark(title, () -> defaults.contains(tag));
-            }
-        }
     }
 
     void rebuild() {
@@ -151,13 +180,13 @@ final class TagBar {
         } : new Table();
         buttons.top().left();
         for (String label : labels) {
-            var button = FilterButtons.tag(label, query, this::refresh);
-            boolean hidden = defaults.contains(label);
+            var button = FilterButtons.tag(label, query, this::refresh, defaults == null ? null : () -> toggle(label));
+            button.name = "tag-" + label;
+            boolean hidden = defaults != null && defaults.contains(label);
             if (hidden) FilterButtons.mark(button.getLabel(), () -> true);
             if (expanded) button.getLabelCell().minWidth(0).ellipsis(true);
-            var cell = buttons.add(button).height(38).pad(2).wrapLabel(false);
-            if (hidden) cell.tooltip(lib.t("Hidden by default", "默认隐藏"));
-            else if (expanded) Dialogs.showOverflow(button.getLabel());
+            buttons.add(button).height(38).pad(2).wrapLabel(false);
+            if (expanded) Dialogs.showOverflow(button.getLabel());
         }
         var table = (Table)tagPane.parent;
         float maxHeight = expanded ? 3 * 42f : 42f;

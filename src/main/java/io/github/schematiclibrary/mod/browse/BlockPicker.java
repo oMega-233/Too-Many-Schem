@@ -40,6 +40,7 @@ final class BlockPicker extends Table {
     private final Runnable changed;
     private final BlockPalette palette;
     private final boolean removal;
+    private final HiddenFilters hidden;
     private final Table selected = new Table();
     private final RangePanel editor;
     private String pinned;
@@ -49,18 +50,19 @@ final class BlockPicker extends Table {
     private Category category = Category.distribution;
     private int planet;
 
-    BlockPicker(Library lib, BrowseQuery query, List<BrowseEntry> rows, Runnable changed) {
-        this(lib, query, rows, changed, false);
+    BlockPicker(Library lib, BrowseQuery query, List<BrowseEntry> rows, Runnable changed, HiddenFilters hidden) {
+        this(lib, query, rows, changed, false, hidden);
     }
 
     static BlockPicker removal(Library lib, BrowseQuery selected, List<BrowseEntry> rows) {
-        var picker = new BlockPicker(lib, selected, rows, null, true);
+        var picker = new BlockPicker(lib, selected, rows, null, true, null);
         picker.planet = 2;
         picker.refresh(rows);
         return picker;
     }
 
-    private BlockPicker(Library lib, BrowseQuery query, List<BrowseEntry> rows, Runnable changed, boolean removal) {
+    private BlockPicker(Library lib, BrowseQuery query, List<BrowseEntry> rows, Runnable changed, boolean removal, HiddenFilters hidden) {
+        this.hidden = hidden;
         this.lib = lib;
         this.removal = removal;
         this.query = query;
@@ -378,7 +380,14 @@ final class BlockPicker extends Table {
                 if (!held) include.run();
                 if (held || activeIcon) setChecked(query.blocks.containsKey(key));
             });
-            clicked(KeyCode.mouseRight, exclude);
+            if (hidden == null) clicked(KeyCode.mouseRight, exclude);
+            else {
+                FilterButtons.mark(icon, () -> hidden.contains(key));
+                new HoldClick(this, KeyCode.mouseRight, exclude, () -> {
+                    if (hidden.toggle(key)) exclude.run();
+                    else if (Range.absent.equals(query.blocks.get(key))) removeFilter(key);
+                });
+            }
             keyDown(KeyCode.space, include);
             keyDown(KeyCode.del, exclude);
             keyDown(KeyCode.forwardDel, exclude);

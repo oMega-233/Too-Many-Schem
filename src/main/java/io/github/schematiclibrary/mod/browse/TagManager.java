@@ -1,0 +1,204 @@
+package io.github.schematiclibrary.mod.browse;
+
+import arc.Core;
+import arc.func.Cons;
+import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
+import arc.input.KeyCode;
+import arc.math.geom.Vec2;
+import arc.scene.event.InputEvent;
+import arc.scene.event.InputListener;
+import arc.scene.ui.ScrollPane;
+import arc.scene.ui.layout.Scl;
+import arc.scene.ui.layout.Table;
+import arc.scene.ui.layout.WrapTable;
+import arc.struct.Seq;
+import arc.util.Reflect;
+import arc.util.Time;
+import io.github.schematiclibrary.mod.Dialogs;
+import io.github.schematiclibrary.mod.Library;
+import mindustry.Vars;
+import mindustry.gen.Icon;
+import mindustry.gen.Tex;
+import mindustry.graphics.Pal;
+import mindustry.ui.Styles;
+import mindustry.ui.dialogs.BaseDialog;
+import mindustry.ui.dialogs.SchematicsDialog;
+
+import java.util.HashMap;
+import java.util.function.Consumer;
+
+/** Compact editor for the game's ordered list. Creation still uses the stock dialogs. */
+final class TagManager extends BaseDialog {
+    private final SchematicsDialog stock;
+    private final Seq<String> tags;
+    private final HiddenFilters hidden;
+    private final Consumer<String> toggle, filter;
+    private final WrapTable cards = new WrapTable();
+    private final ScrollPane pane;
+    private final Vec2 cursor = new Vec2();
+    private String dragging;
+    private int insertion = -1;
+
+    TagManager(SchematicsDialog stock, Library lib, HiddenFilters hidden, Consumer<String> toggle, Consumer<String> filter) {
+        super("@schematic.edittags");
+        this.stock = stock;
+        this.hidden = hidden;
+        this.toggle = toggle;
+        this.filter = filter;
+        tags = Reflect.get(SchematicsDialog.class, stock, "tags");
+        cont.table(actions -> {
+            actions.defaults().height(42).pad(3);
+            actions.button("@schematic.texttag", Icon.addSmall, () -> create("showNewTag")).name("new-text-tag");
+            actions.button("@schematic.icontag", Icon.addSmall, () -> create("showNewIconTag")).name("new-icon-tag");
+        }).row();
+        cont.add(lib.t("Drag to reorder · Click a count to filter · Hold right-click to hide by default",
+            "拖动排序 · 点击数量筛选 · 长按右键切换默认隐藏")).color(Pal.lightishGray).fontScale(.85f).pad(6).row();
+        pane = cont.pane(cards.top().left()).grow().scrollX(false).pad(8).get();
+        pane.setFlickScroll(false);
+        pane.update(this::scrollDrag);
+        addCloseButton();
+        rebuild();
+    }
+
+    private void create(String method) {
+        Cons<String> created = name -> rebuild();
+        Reflect.invoke(SchematicsDialog.class, stock, method, new Object[]{created}, Cons.class);
+    }
+
+    private void edit(String name, String replacement) {
+        if (name.equals(replacement)) return;
+        if (replacement != null && tags.contains(replacement)) {
+            Vars.ui.showInfo("@schematic.tagexists");
+            return;
+        }
+        for (var schematic : Vars.schematics.all()) {
+            if (!schematic.labels.contains(name)) continue;
+            if (replacement == null) schematic.labels.remove(name);
+            else schematic.labels.replace(name, replacement);
+            schematic.save();
+        }
+        if (replacement == null) tags.remove(name);
+        else tags.replace(name, replacement);
+        Reflect.invoke(SchematicsDialog.class, stock, "tagsChanged", new Object[0]);
+        rebuild();
+    }
+
+    private void rebuild() {
+        var counts = new HashMap<String, Integer>();
+        for (var schematic : Vars.schematics.all()) {
+            for (String label : schematic.labels) counts.merge(label, 1, Integer::sum);
+        }
+        cards.clearChildren();
+        for (int i = 0; i < tags.size; i++) {
+            String name = tags.get(i);
+            var card = new TagCard(i, name);
+            var handle = card.handle;
+            handle.addListener(new Drag(name));
+            var label = handle.add(name).ellipsis(true).maxWidth(230).padLeft(7).padRight(5).get();
+            FilterButtons.mark(label, () -> hidden.contains(name));
+            Dialogs.showOverflow(label);
+            var count = handle.add(String.valueOf(counts.getOrDefault(name, 0))).fontScale(.85f)
+                .name("tag-count-" + name).pad(5).get();
+            count.update(() -> count.setColor(count.hasMouse() ? Pal.accent : Pal.lightishGray));
+            card.button(Icon.pencilSmall, Styles.emptyi, () -> Vars.ui.showTextInput("@schematic.renametag",
+                "@name", name, result -> edit(name, result))).size(32).tooltip("@schematic.renametag");
+            card.button(Icon.trashSmall, Styles.emptyi, () -> Vars.ui.showConfirm("@schematic.tagdelconfirm",
+                () -> edit(name, null))).size(32).padRight(3).tooltip("@save.delete");
+            new HoldClick(card, KeyCode.mouseRight, () -> {}, () -> toggle.accept(name));
+            cards.add(card).height(44).pad(2);
+        }
+    }
+
+    private final class TagCard extends Table {
+        final int index;
+        final Table handle;
+
+        TagCard(int index, String tag) {
+            super(Tex.button);
+            this.index = index;
+            name = tag;
+            margin(0);
+            handle = table().name("move-tag-" + tag).growY().get();
+            update(() -> setBackground(tag.equals(dragging) || hasMouse() ? Tex.buttonDown : Tex.button));
+        }
+
+        @Override public void draw() {
+            super.draw();
+            if (insertion != index && !(insertion == tags.size && index == tags.size - 1)) return;
+            Draw.color(Pal.accent);
+            Fill.crect(insertion == index ? x : x + getWidth(), y + getHeight()/2, Scl.scl(3), getHeight());
+            Draw.reset();
+        }
+    }
+
+    private void scrollDrag() {
+        if (dragging == null) return;
+        var point = pane.stageToLocalCoordinates(cursor.cpy());
+        float edge = Scl.scl(28);
+        int direction = point.y < edge ? 1 : point.y > pane.getHeight() - edge ? -1 : 0;
+        if (direction != 0) {
+            pane.setScrollY(pane.getScrollY() + direction * Scl.scl(7) * Time.delta);
+            pane.updateVisualScroll();
+        }
+        insertion = target();
+    }
+
+    private int target() {
+        var point = pane.stageToLocalCoordinates(cursor.cpy());
+        if (point.y < 0 || point.y > pane.getHeight()) return -1;
+        cards.stageToLocalCoordinates(point.set(cursor));
+        if (point.x < 0 || point.x > cards.getWidth()) return -1;
+        for (var element : cards.getChildren()) {
+            var card = (TagCard)element;
+            if (point.y > card.y + card.getHeight()) return card.index;
+            if (point.y >= card.y && point.x < card.x + card.handle.getWidth() / 2) return card.index;
+        }
+        return tags.size;
+    }
+
+    static boolean move(Seq<String> tags, String name, int slot) {
+        int from = tags.indexOf(name);
+        if (slot < 0 || slot == from || slot == from + 1) return false;
+        tags.remove(from);
+        tags.insert(slot > from ? slot - 1 : slot, name);
+        return true;
+    }
+
+    private final class Drag extends InputListener {
+        final String name;
+        boolean count;
+
+        Drag(String name) { this.name = name; }
+
+        @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
+            if (button != KeyCode.mouseLeft) return false;
+            count = ("tag-count-" + name).equals(event.targetActor.name);
+            cursor.set(event.stageX, event.stageY);
+            return true;
+        }
+
+        @Override public void touchDragged(InputEvent event, float x, float y, int pointer) {
+            if (dragging == null && cursor.dst(event.stageX, event.stageY) < Scl.scl(5)) return;
+            dragging = name;
+            cursor.set(event.stageX, event.stageY);
+            insertion = target();
+        }
+
+        @Override public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button) {
+            boolean moved = dragging != null;
+            dragging = null;
+            insertion = -1;
+            if (event.isTouchFocusCancel()) return;
+            if (!moved && count) {
+                hide();
+                filter.accept(name);
+            } else if (moved) {
+                cursor.set(event.stageX, event.stageY);
+                if (!move(tags, name, target())) return;
+                Reflect.invoke(SchematicsDialog.class, stock, "tagsChanged", new Object[0]);
+                rebuild();
+            }
+        }
+    }
+}

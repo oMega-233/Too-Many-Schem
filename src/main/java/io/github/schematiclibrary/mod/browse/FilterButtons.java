@@ -7,7 +7,7 @@ import arc.graphics.g2d.Lines;
 import arc.input.KeyCode;
 import arc.scene.Element;
 import arc.scene.event.Touchable;
-import arc.scene.ui.Label;
+import mindustry.graphics.Pal;
 import arc.scene.ui.TextButton;
 import arc.scene.ui.TextButton.TextButtonStyle;
 import arc.scene.ui.layout.Scl;
@@ -25,7 +25,7 @@ final class FilterButtons {
         excluded.checked = excluded.checkedOver = excluded.down = Tex.buttonRed;
     }
 
-    static TextButton tag(String label, BrowseQuery query, Runnable changed) {
+    static TextButton tag(String label, BrowseQuery query, Runnable changed, Runnable hide) {
         Boolean selection = query.tags.get(label);
         var button = new TextButton(label, Boolean.FALSE.equals(selection) ? excluded : Styles.togglet);
         button.setChecked(selection != null);
@@ -33,15 +33,17 @@ final class FilterButtons {
             query.tag(label, false);
             changed.run();
         });
-        button.clicked(KeyCode.mouseRight, () -> {
+        Runnable exclude = () -> {
             query.tag(label, true);
             changed.run();
-        });
+        };
+        if (hide == null) button.clicked(KeyCode.mouseRight, exclude);
+        else new HoldClick(button, KeyCode.mouseRight, exclude, hide);
         return button;
     }
 
     /** Overlay the glyphs without affecting native button measurement or hit testing. */
-    static void mark(Label label, Boolp hidden) {
+    static void mark(Element label, Boolp hidden) {
         var slash = new Element() {
             @Override public void draw() {
                 if (!hidden.get()) return;
@@ -53,7 +55,7 @@ final class FilterButtons {
                 Draw.color(Color.black, .65f * parentAlpha);
                 Lines.line(cx - dx, cy - dy, cx + dx, cy + dy);
                 Lines.stroke(Scl.scl(2));
-                Draw.color(Color.white, .64f * parentAlpha);
+                Draw.color(Pal.remove, .92f * parentAlpha);
                 Lines.line(cx - dx, cy - dy, cx + dx, cy + dy);
                 Draw.reset();
             }

@@ -1,4 +1,4 @@
-# Too Many Schem · 蓝图库增强
+# Too Many Schem
 
 **[中文说明](README.zh-CN.md) · [中文操作速查](docs/guide.zh-CN.md) · [Illustrated quick reference](docs/guide.md)**
 
@@ -22,10 +22,11 @@ Android and iOS are unsupported.
 
 Open **Schematics** as usual. Search by name, description or tag. Enable **Messages**
 or **Mlog** to look inside message blocks or processor code.
-Left-click a block to require it or right-click to exclude it. Hold a block or
+Left-click a block to require it or right-click to exclude it. Hold the left button or
 click its selected icon to adjust the count above the palette.
-Use the pencil beside the tags to hide a tag by default. Click the red tag to
-show its schematics until you reopen or reset.
+Hold right-click on a tag or block to hide matching schematics by default.
+Click the red frame to reveal them until you reopen or reset the library.
+Click the pencil and drag tags to reorder them.
 
 ![Schematic browser with tags, search scopes, batch actions and block filters](screenshots/browser.png)
 
@@ -60,7 +61,6 @@ Open **Database** in the main menu.
 | Operation history | Restore archived files and undo supported saves, batch changes and merges across restarts. |
 
 Choose features under **Settings → Too Many Schem** and restart to apply.
-If Schematic Clipboard & Save Retry is enabled separately, it handles those two features.
 
 ## Build and contribute
 

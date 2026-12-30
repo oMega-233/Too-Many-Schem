@@ -50,6 +50,7 @@ public final class Browser {
     private final boolean local;
     private final List<BrowseEntry> rows;
     private final TagBar tags;
+    private final HiddenFilters hiddenBlocks;
     private ScrollPane pane;
     private TextField search;
     private Label count;
@@ -87,6 +88,7 @@ public final class Browser {
             if (open) apply(true);
         });
         showPicker = lib.filters();
+        hiddenBlocks = local && showPicker ? HiddenFilters.blocks() : null;
         dialog.hidden(() -> {
             open = submit = false;
             justSaved = null;
@@ -135,7 +137,8 @@ public final class Browser {
             if (open) index(false);
         });
         dialog.shown(() -> {
-            tags.restoreDefaults();
+            tags.open();
+            restoreDefaults();
             open = true;
             mount();
             lib.reopen();
@@ -147,7 +150,6 @@ public final class Browser {
         });
         Events.on(EventType.WorldLoadEvent.class, e -> {
             scroll = 0;
-            tags.collapse();
             reset();
         });
         Events.run(EventType.Trigger.update, () -> {
@@ -211,10 +213,6 @@ public final class Browser {
         dialog.cont.row();
         tagRow.add("@schematic.tags").padRight(4);
         var tagPane = tagRow.pane(Styles.noBarPane, t -> {}).height(42).scrollY(false).fillX();
-        if (local) {
-            tagRow.button(Icon.pencilSmall, () -> Reflect.invoke(SchematicsDialog.class, dialog,
-                "showAllTags", new Object[0])).size(42).pad(2).tooltip("@schematic.edittags");
-        }
         pane = dialog.cont.pane(t -> {}).scrollX(false).grow().get();
         return tagPane.get();
     }
@@ -263,8 +261,10 @@ public final class Browser {
             }
         };
         body = new Table();
-        chips = body.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(6).get();
+        var strip = body.table().growX().get();
         body.row();
+        chips = strip.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(6).get();
+        if (local) tags.addHelp(strip, body);
         body.add(content).grow();
         Cell<?> slot = dialog.cont.getCell(pane);
         slot.setElement(body);
@@ -488,7 +488,7 @@ public final class Browser {
     }
 
     private void showResults() {
-        if (showPicker && picker == null) picker = new BlockPicker(lib, query, rows, this::blockChanged);
+        if (showPicker && picker == null) picker = new BlockPicker(lib, query, rows, this::blockChanged, hiddenBlocks);
         content.show(pane, showPicker ? picker : null, batchMenu);
         // Dialog defaults to 3 units of padding on both its stack and content cells.
         dialog.cont.getCell(body).padRight(showPicker ? -3 - dialog.getMarginRight() / Scl.scl() : 3)
@@ -557,9 +557,16 @@ public final class Browser {
         }
     }
 
+    private void restoreDefaults() {
+        tags.restoreDefaults();
+        if (hiddenBlocks != null) {
+            for (String key : hiddenBlocks.labels()) query.block(key, BrowseQuery.Range.absent);
+        }
+    }
+
     private void reset() {
         query.clear();
-        tags.restoreDefaults();
+        restoreDefaults();
         if (!open) return;
         search.setText("");
         if (local) Reflect.set(SchematicsDialog.class, dialog, "search", "");
