@@ -5,7 +5,9 @@ import arc.input.KeyCode;
 import arc.scene.Element;
 import arc.scene.event.ElementGestureListener;
 import arc.scene.event.InputEvent;
+import arc.scene.event.Touchable;
 import arc.scene.ui.Button;
+import arc.scene.ui.Label;
 import arc.scene.ui.Image;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.layout.Scl;
@@ -294,6 +296,7 @@ final class BlockPicker extends Table {
     private final class Choice extends Button {
         private final String key;
         private final Element icon;
+        private Label badge;
         private boolean held;
 
         void updateAvailability() {
@@ -302,6 +305,27 @@ final class BlockPicker extends Table {
             var style = Range.absent.equals(range) ? FilterButtons.excluded : Styles.selecti;
             if (getStyle() != style) setStyle(style);
             setChecked(range != null);
+            if (!removal) updateBadge(range == null ? "" : range.badge());
+        }
+
+        private void updateBadge(String text) {
+            if (text.isEmpty()) {
+                if (badge != null) badge.visible = false;
+                return;
+            }
+            if (badge == null) {
+                badge = new Label("", Styles.outlineLabel);
+                badge.touchable = Touchable.disabled;
+                badge.setAlignment(Align.bottomRight, Align.right);
+                badge.setPosition(Scl.scl(3), Scl.scl(3));
+                badge.setSize(Scl.scl(BlockPalette.cellSize - 6));
+                addChild(badge);
+            }
+            badge.visible = true;
+            badge.setText(text);
+            badge.setFontScale(.75f);
+            float width = badge.getPrefWidth();
+            if (width > badge.getWidth()) badge.setFontScale(.75f * badge.getWidth() / width);
         }
 
         Choice(String key, int maximum, boolean activeIcon) {
@@ -311,8 +335,8 @@ final class BlockPicker extends Table {
             this.key = key;
             icon = block == null ? new Table(t -> t.add(key).fontScale(0.65f).wrap().width(44))
                 : new Image(block.uiIcon).setScaling(Scaling.fit);
-            updateAvailability();
             add(icon).size(Vars.iconMed);
+            updateAvailability();
 
             if (removal) {
                 setDisabled(maximum == 0);

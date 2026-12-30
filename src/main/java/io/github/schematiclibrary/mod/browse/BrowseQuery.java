@@ -26,6 +26,12 @@ final class BrowseQuery {
 
         boolean contains(int value) { return min <= value && value <= max; }
 
+        String badge() {
+            if (equals(any) || equals(present) || equals(absent)) return "";
+            if (min > 0 && min < max && max != unlimited) return "≥" + min + "\n≤" + max;
+            return label();
+        }
+
         String label() {
             if (min == max) return "=" + min;
             if (max == unlimited) return "≥" + min;

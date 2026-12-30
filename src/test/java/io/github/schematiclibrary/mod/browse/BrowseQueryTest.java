@@ -20,6 +20,17 @@ class BrowseQueryTest {
     private static final BlockCatalog catalog = BlockCatalog.loadDefault();
     private final BrowseQuery query = new BrowseQuery();
 
+    @Test void countBadgesSplitInclusiveBoundsAndLeaveSimpleFramesClear() {
+        assertEquals("", Range.any.badge());
+        assertEquals("", Range.present.badge());
+        assertEquals("", Range.absent.badge());
+        assertEquals("≥20", new Range(20, Range.unlimited).badge());
+        assertEquals("≤30", new Range(0, 30).badge());
+        assertEquals("=20", new Range(20, 20).badge());
+        assertEquals("≥20\n≤30", new Range(20, 30).badge());
+        assertEquals("20–30", new Range(20, 30).label());
+    }
+
     @Test void brokenCardsDistinguishSiblingFoldersAndEscapeMarkup() throws IOException {
         var root = Path.of("schematics").toAbsolutePath();
         for (String folder : List.of("a", "[blue]")) {
