@@ -95,7 +95,7 @@ final class TagBar {
             [accent]左/右键[]选择/反选
             [accent]拖动[]标签排序，[accent]点数量[]筛选
             [accent]右键长按[]标签隐藏""");
-        if (lib.filters()) message += "\n" + lib.t("""
+        if (lib.filters()) message += "\n\n" + lib.t("""
             [accent]Click[] a block to include
             [accent]RMB[] to exclude
             [accent]Hold LMB[]: set range
