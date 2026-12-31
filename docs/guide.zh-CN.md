@@ -1,6 +1,6 @@
 # 蓝图库增强操作速查
 
-[English](guide.md) · [项目首页](../README.zh-CN.md) · 0.2 · Mindustry 160.9 桌面版
+[English](guide.md) · [项目首页](../README.zh-CN.md) · 1.0 · Mindustry 160.9 桌面版
 
 从主菜单 **数据库 → 蓝图** 或局内蓝图库进入。建造、框选、配置沿用游戏操作。点图可放大。
 

@@ -24,7 +24,8 @@ final class HoldClick extends ClickListener {
     @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode key) {
         if (!super.touchDown(event, x, y, pointer, key)) return false;
         pending = Timer.schedule(() -> {
-            if (!isPressed() || !owner.isDescendantOf(Dialogs.top())) return;
+            var top = Dialogs.top();
+            if (!isPressed() || top == null || !owner.isDescendantOf(top)) return;
             cancel();
             hold.run();
         }, .42f);

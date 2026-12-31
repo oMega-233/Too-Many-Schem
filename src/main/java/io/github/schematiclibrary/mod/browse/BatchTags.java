@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Draft one union of tags. Unmentioned labels keep their per-file membership. */
 final class BatchTags {
@@ -59,6 +60,20 @@ final class BatchTags {
             set(label, true);
             build(chips);
         })).name("batch-add-tag").size(TagControls.height).tooltip("@schematic.addtag");
+    }
+
+    /** Tag management edits only the indexed local files, even when Workshop rows share a label. */
+    static Map<SchematicInput, String> rename(List<BrowseEntry> rows, Predicate<SchematicInput> writable,
+                                               String name, String replacement) {
+        var edits = new LinkedHashMap<SchematicInput, String>();
+        for (var row : rows) {
+            if (!row.validLabels || !row.tags.contains(name) || !writable.test(row.input)) continue;
+            var next = new ArrayList<>(row.tags);
+            if (replacement == null) next.removeIf(name::equals);
+            else java.util.Collections.replaceAll(next, name, replacement);
+            edits.put(row.input, JsonIO.write(next.toArray(String[]::new)));
+        }
+        return edits;
     }
 
     BatchPlan.Edit snapshot() {

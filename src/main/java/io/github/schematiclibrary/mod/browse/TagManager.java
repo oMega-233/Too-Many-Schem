@@ -17,6 +17,8 @@ import arc.util.Reflect;
 import arc.util.Time;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
+import io.github.schematiclibrary.schematic.SchematicInput;
+import io.github.schematiclibrary.schematic.SchematicPayload;
 import mindustry.Vars;
 import mindustry.gen.Icon;
 import mindustry.gen.Tex;
@@ -26,7 +28,8 @@ import mindustry.ui.dialogs.BaseDialog;
 import mindustry.ui.dialogs.SchematicsDialog;
 
 import java.util.HashMap;
-import java.util.function.Consumer;
+import java.util.LinkedHashMap;
+import java.util.List;
 
 /** Compact editor for the game's ordered list. Creation still uses the stock dialogs. */
 final class TagManager extends BaseDialog {
@@ -34,20 +37,21 @@ final class TagManager extends BaseDialog {
     private final SchematicsDialog stock;
     private final Seq<String> tags;
     private final HiddenFilters hidden;
-    private final Consumer<String> toggle, filter;
+    private final TagBar bar;
+    private final List<BrowseEntry> rows;
     private final WrapTable cards = new WrapTable();
     private final ScrollPane pane;
     private final Vec2 cursor = new Vec2();
     private String dragging;
     private int insertion = -1;
 
-    TagManager(SchematicsDialog stock, Library lib, HiddenFilters hidden, Consumer<String> toggle, Consumer<String> filter) {
+    TagManager(SchematicsDialog stock, Library lib, TagBar bar, HiddenFilters hidden, List<BrowseEntry> rows) {
         super("@schematic.edittags");
         this.lib = lib;
         this.stock = stock;
         this.hidden = hidden;
-        this.toggle = toggle;
-        this.filter = filter;
+        this.bar = bar;
+        this.rows = rows;
         tags = Reflect.get(SchematicsDialog.class, stock, "tags");
         cont.table(actions -> {
             actions.defaults().height(42).pad(3);
@@ -74,22 +78,36 @@ final class TagManager extends BaseDialog {
             Vars.ui.showInfo("@schematic.tagexists");
             return;
         }
-        for (var schematic : Vars.schematics.all()) {
-            if (!schematic.labels.contains(name)) continue;
-            if (replacement == null) schematic.labels.remove(name);
-            else schematic.labels.replace(name, replacement);
-            schematic.save();
+        var edits = BatchTags.rename(rows, lib::writable, name, replacement);
+        if (edits.isEmpty()) {
+            bar.finishEdit(tags, name, replacement);
+            rebuild();
+            return;
         }
-        if (replacement == null) tags.remove(name);
-        else tags.replace(name, replacement);
-        Reflect.invoke(SchematicsDialog.class, stock, "tagsChanged", new Object[0]);
-        rebuild();
+        var pending = new BaseDialog("@loading");
+        pending.setFillParent(false);
+        pending.show();
+        lib.write(store -> {
+            var changes = new LinkedHashMap<SchematicInput, byte[]>();
+            for (var entry : edits.entrySet()) {
+                changes.put(entry.getKey(), SchematicPayload.withLabels(entry.getKey(), entry.getValue()));
+            }
+            return store.editAll(changes);
+        }, () -> {
+            pending.hide();
+            bar.finishEdit(tags, name, replacement);
+            rebuild();
+        }, error -> {
+            pending.hide();
+            rebuild();
+            lib.error(error);
+        });
     }
 
     private void rebuild() {
         var counts = new HashMap<String, Integer>();
-        for (var schematic : Vars.schematics.all()) {
-            for (String label : schematic.labels) counts.merge(label, 1, Integer::sum);
+        for (var row : rows) {
+            for (String label : row.tags) counts.merge(label, 1, Integer::sum);
         }
         cards.clearChildren();
         for (int i = 0; i < tags.size; i++) {
@@ -102,9 +120,9 @@ final class TagManager extends BaseDialog {
             FilterButtons.mark(label, () -> hidden.contains(name));
             Dialogs.showOverflow(label);
             card.button(Icon.pencilSmall, Styles.emptyi, () -> Vars.ui.showTextInput("@schematic.renametag",
-                "@name", name, result -> edit(name, result))).size(32).tooltip("@schematic.renametag");
+                "@name", name, result -> edit(name, result))).size(32).disabled(b -> !lib.ready()).tooltip("@schematic.renametag");
             card.button(Icon.trashSmall, Styles.emptyi, () -> Vars.ui.showConfirm("@schematic.tagdelconfirm",
-                () -> edit(name, null))).size(32).padRight(3).tooltip("@save.delete");
+                () -> edit(name, null))).size(32).padRight(3).disabled(b -> !lib.ready()).tooltip("@save.delete");
             card.row();
             int total = counts.getOrDefault(name, 0);
             String suffix = lib.t(total == 1 ? " schematic" : " schematics", " 个蓝图");
@@ -112,7 +130,7 @@ final class TagManager extends BaseDialog {
                 .name("tag-count-" + name).get();
             count.addListener(drag);
             count.update(() -> count.setColor(count.hasMouse() ? Pal.accent : Pal.lightishGray));
-            new HoldClick(card, KeyCode.mouseRight, () -> {}, () -> toggle.accept(name));
+            new HoldClick(card, KeyCode.mouseRight, () -> {}, () -> bar.toggle(name));
             cards.add(card).minWidth(150).height(72).pad(4);
         }
     }
@@ -199,7 +217,7 @@ final class TagManager extends BaseDialog {
             if (event.isTouchFocusCancel()) return;
             if (!moved && count) {
                 hide();
-                filter.accept(name);
+                bar.showTag(name);
             } else if (moved) {
                 cursor.set(event.stageX, event.stageY);
                 if (!move(tags, name, target())) return;

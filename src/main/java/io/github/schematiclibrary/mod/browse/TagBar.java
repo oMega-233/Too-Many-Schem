@@ -59,7 +59,7 @@ final class TagBar {
             ImageButton old = row.find(e -> e instanceof ImageButton b && b.getStyle().imageUp == Icon.pencilSmall);
             var pencil = new ImageButton(Icon.pencilSmall);
             pencil.name = "edit-tags";
-            pencil.clicked(() -> new TagManager(stock, lib, defaults, this::toggle, this::showTag).show());
+            pencil.clicked(() -> new TagManager(stock, lib, this, defaults, index.rows).show());
             if (old == null) row.add(pencil).size(controlSize).pad(2).tooltip("@schematic.edittags");
             else row.getCell(old).setElement(pencil);
         }
@@ -129,7 +129,7 @@ final class TagBar {
         if (defaults != null) query.restoreHidden(defaults.labels());
     }
 
-    private void showTag(String name) {
+    void showTag(String name) {
         query.tags.clear();
         restoreDefaults();
         query.tags.put(name, true);
@@ -139,6 +139,17 @@ final class TagBar {
     private List<String> nativeTags() {
         Seq<String> tags = Reflect.get(SchematicsDialog.class, dialog, "tags");
         return List.of(tags.toArray(String.class));
+    }
+
+    void finishEdit(Seq<String> tags, String old, String replacement) {
+        // Publishing file revisions can already have discovered the new label at the end.
+        // Restore the pre-edit order so nativeChange sees one rename and carries exclusions.
+        if (replacement != null) tags.remove(replacement);
+        stockTags = nativeTags();
+        if (replacement == null) tags.remove(old);
+        else tags.replace(old, replacement);
+        Reflect.invoke(SchematicsDialog.class, dialog, "tagsChanged", new Object[0]);
+        changed.run();
     }
 
     void syncNative() {
@@ -170,7 +181,7 @@ final class TagBar {
         changed.run();
     }
 
-    private void toggle(String tag) {
+    void toggle(String tag) {
         if (defaults.toggle(tag)) query.tags.put(tag, false);
         else query.tags.remove(tag, false);
         refresh();

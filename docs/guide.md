@@ -1,6 +1,6 @@
 # Too Many Schem quick reference
 
-[简体中文](guide.zh-CN.md) · [Project home](../README.md) · 0.2 · Mindustry 160.9 desktop
+[简体中文](guide.zh-CN.md) · [Project home](../README.md) · 1.0 · Mindustry 160.9 desktop
 
 Open **Database → Schematics** from the main menu or use Schematics in a match. Building, selection and configuration use the usual game controls. Click an image to enlarge it.
 

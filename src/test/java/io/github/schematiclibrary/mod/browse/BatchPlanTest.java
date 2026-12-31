@@ -3,6 +3,7 @@ package io.github.schematiclibrary.mod.browse;
 import io.github.mindustrysim.MschSchematic;
 import io.github.schematiclibrary.compare.OrderedWork;
 import io.github.schematiclibrary.files.LibraryFilesStore;
+import io.github.schematiclibrary.mod.TagControls;
 import io.github.schematiclibrary.schematic.BlockCatalog;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import io.github.schematiclibrary.schematic.SchematicPayload;
@@ -48,6 +49,19 @@ class BatchPlanTest {
         selection.all(true);
         assertEquals(List.of(c, a), selection.selected());
         assertEquals(List.of(b), captured);
+    }
+
+    @Test void globalTagEditsKeepOrderAndExcludeReadOnlyAndUnrelatedFiles() throws IOException {
+        var local = entry("local", "[a,b,c]");
+        var other = entry("other", "[b]");
+        var unrelated = entry("unrelated", "[c]");
+        var rows = List.of(local, other, unrelated);
+        var edits = BatchTags.rename(rows, file -> file != other.input, "b", "new");
+        assertEquals(List.of(local.input), List.copyOf(edits.keySet()));
+        assertEquals(List.of("a", "new", "c"), TagControls.read(edits.get(local.input)));
+        var removed = BatchTags.rename(rows, file -> file == local.input, "b", null);
+        assertEquals(List.of("a", "c"), TagControls.read(removed.get(local.input)));
+        assertEquals(List.of("a", "b", "c"), local.tags);
     }
 
     @Test void multipleTagChoicesPreserveOtherLabelsAndPublishOnlyPreviewedFiles() throws IOException {

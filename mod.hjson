@@ -2,7 +2,7 @@ name: schematic-library
 displayName: Too Many Schem · 蓝图库增强
 author: oMega · 欧米茄
 repo: oMega-233/Too-Many-Schem
-version: 0.2
+version: 1.0
 minGameVersion: 160.9
 main: io.github.schematiclibrary.mod.LibraryMod
 java: true
