@@ -4,6 +4,7 @@ import io.github.mindustrysim.MschSchematic;
 import io.github.mindustrysim.MschSchematic.ContentRef;
 import io.github.mindustrysim.MschSchematic.Point;
 import io.github.schematiclibrary.compare.Transform;
+import io.github.schematiclibrary.schematic.SchematicInput;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -19,6 +20,25 @@ final class SchematicDraftTest {
 
     private static Piece blank(String name, int x, int y) {
         return new Piece(-1, shape(name), x, y, 0, 0, null);
+    }
+
+    @Test void sharingUsesTheCurrentDraftWithoutPublishingOrLosingOriginalMargins() throws Exception {
+        var layout = create(7, 5, Map.of("name", "original", "steamid", "123"),
+            List.of(tile("message", 2, 1, "before", 4, 0)));
+        byte[] original = write(layout);
+        var input = SchematicInput.readBase64(Base64.getEncoder().encodeToString(original));
+        var draft = new SchematicDraft(input.schematic().orElseThrow(), SchematicDraftTest::shape);
+        assertArrayEquals(original, draft.shareBytes(input));
+        draft.edit(draft.at(2, 1).withConfig(4, "after"), layout.tags);
+        var edited = read(draft.shareBytes(input));
+        assertEquals("after", edited.tiles.getFirst().config);
+        assertFalse(edited.tags.containsKey("steamid"));
+        assertTrue(draft.dirty());
+        assertTrue(input.source().isEmpty());
+        draft.undo();
+        assertArrayEquals(original, draft.shareBytes(input));
+        draft.erase(Set.of(0));
+        assertThrows(IOException.class, () -> draft.shareBytes(input));
     }
 
     @Test void manuallyRestoredContentsAreCleanWithoutLosingUndo() throws Exception {

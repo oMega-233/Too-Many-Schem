@@ -37,7 +37,8 @@ final class DetailSummary {
     }
 
     void rebuild() {
-        view.title.setText("[[" + Core.bundle.get("schematic") + "] " + view.name()
+        String kind = view.temporary() ? view.t("Clipboard", "剪贴板") : Core.bundle.get("schematic");
+        view.title.setText("[[" + kind + "] " + view.name()
             + (view.draft.dirty() ? view.t("  · Modified", "  · 已修改") : ""));
         heading.clearChildren();
         body.clearChildren();

@@ -82,9 +82,9 @@ Supported drawings show a still on the card. Open cards marked **GIF** to see th
 
 ![The clipboard button is immediately left of the plus at the top right.](quick/en/paste.png)
 
-**2. Check before saving.** Click **Compare** to see the clipboard on the left and library matches on the right. Click **Save** to add the schematic.
+**2. Edit in Details.** Click the magnifying glass to check for duplicates. Only saving adds the schematic to your library. **Copy code** copies the entire layout, including unsaved changes.
 
-![The clipboard preview offers Back, Compare and Save at the bottom.](quick/en/clipboard.png)
+![Save, Compare and Copy code in the clipboard draft.](quick/en/clipboard.png)
 
 ## Find duplicates
 

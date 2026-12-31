@@ -73,10 +73,20 @@ final class DetailHud extends WidgetGroup {
                 .size(42).tooltip("Ctrl + Z").disabled(b -> view.busy() || !view.draft.canUndo());
             bar.button(Icon.redo, Styles.clearNonei, 26, () -> view.change(view.draft::redo))
                 .size(42).tooltip("Ctrl + Y").disabled(b -> view.busy() || !view.draft.canRedo());
+        }
+        if (view.editable || view.pasted) {
             bar.button(Icon.save, Styles.clearNonei, 26, () -> view.save(false, false))
-                .size(42).tooltip("@save").disabled(b -> view.busy() || !view.draft.dirty() && view.source != null && view.lib.writable(view.source));
+                .name("save-schematic").size(42).tooltip("@save")
+                .disabled(b -> view.busy() || !view.draft.dirty() && view.source != null && view.lib.writable(view.source));
+        }
+        if (view.editable) {
             button(bar, Icon.copy, t("Save copy", "另存为") + " · Ctrl + Shift + S", () -> view.save(true, false))
                 .setDisabled(view::busy);
+        }
+        if (view.pasted) {
+            var compare = button(bar, Icon.zoom, t("Compare", "比较"), view::compare);
+            compare.name = "compare-draft";
+            compare.setDisabled(() -> view.busy() || view.draft.state().pieces().isEmpty());
         }
         if (view.lib.displays()) button(bar, Icon.play, t("Render a still", "重新预览静帧"), view::rePreview)
             .setDisabled(() -> view.draft.state().pieces().isEmpty());
@@ -156,14 +166,15 @@ final class DetailHud extends WidgetGroup {
         if (width == lastWidth && right == lastRight) return;
         lastWidth = width;
         lastRight = right;
-        float size = Math.min(Core.graphics.isPortrait() ? 150 : 210, (width - right - 40) / 3);
+        int count = 4;
+        float size = Math.min(Core.graphics.isPortrait() ? 150 : 210, (width - right - 40) / count);
         var row = view.buttons;
         row.clearChildren();
         // Keep the default centered buttons unless the actual block grid covers their right edge.
-        row.marginRight(Math.max(0, 2 * right + 3 * size + 28 - width));
+        row.marginRight(Math.max(0, 2 * right + count * size + 28 - width));
         row.defaults().size(size, 64);
         navigationButtons(true);
-        // Keep all three labels on one line. At large UI scales omit the icons as a group
+        // Keep all labels on one line. At large UI scales omit the icons as a group
         // only if a localized label would otherwise wrap inside its stock button.
         float pixels = Scl.scl(size);
         if (row.getChildren().contains(button -> button.getPrefWidth() > pixels)) {
@@ -180,6 +191,9 @@ final class DetailHud extends WidgetGroup {
 
     private void navigationButtons(boolean icons) {
         navigationButton("@back", icons ? Icon.left : null, view::leave);
+        var copy = navigationButton(t("Copy code", "复制蓝图码"), icons ? Icon.paste : null, view::copyCode);
+        copy.name = "copy-schematic";
+        copy.setDisabled(() -> view.draft.state().pieces().isEmpty());
         navigationButton("@editor.export", icons ? Icon.upload : null, view::export)
             .setDisabled(() -> view.preview == null || !view.problem.isEmpty());
         navigationButton("@edit", icons ? Icon.edit : null, view.config::metadata)

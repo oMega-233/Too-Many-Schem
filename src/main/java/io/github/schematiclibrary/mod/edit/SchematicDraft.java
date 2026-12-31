@@ -4,6 +4,7 @@ import io.github.mindustrysim.MschSchematic;
 import io.github.mindustrysim.MschSchematic.Tile;
 import io.github.schematiclibrary.compare.Transform;
 import io.github.schematiclibrary.mod.TagControls;
+import io.github.schematiclibrary.schematic.SchematicInput;
 
 import java.io.IOException;
 import java.util.*;
@@ -268,6 +269,11 @@ final class SchematicDraft {
     private MschSchematic document(Bounds frame) throws IOException {
         var tiles = current.pieces.stream().map(p -> p.toTile(frame.left, frame.bottom)).toList();
         return MschSchematic.create(frame.width(), frame.height(), current.tags, tiles);
+    }
+
+    /** Copy, export and comparison all use the displayed revision without committing it. */
+    byte[] shareBytes(SchematicInput source) throws IOException {
+        return !dirty() && source != null ? source.rawBytes() : encode(true);
     }
 
     byte[] encode(boolean copy) throws IOException {

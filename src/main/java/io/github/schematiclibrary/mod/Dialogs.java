@@ -10,7 +10,12 @@ import arc.scene.event.InputListener;
 import arc.scene.ui.Dialog;
 import arc.scene.ui.Label;
 import arc.scene.ui.Tooltip;
+import io.github.schematiclibrary.schematic.SchematicInput;
+import mindustry.Vars;
 import mindustry.ui.Styles;
+import mindustry.ui.dialogs.BaseDialog;
+
+import java.util.function.Consumer;
 
 /** Scene.getDialog() only checks direct keyboard/scroll focus, which can be a child control. */
 public final class Dialogs {
@@ -44,6 +49,31 @@ public final class Dialogs {
 
     static boolean clipped(Label label, CharSequence text) {
         return !text.isEmpty() && (!label.textEquals(text) || label.getPrefWidth() > label.getWidth());
+    }
+
+    /** Snapshot the clipboard on the UI thread. Closing the loading dialog cancels navigation. */
+    public static void readClipboard(Library lib, Consumer<SchematicInput> open) {
+        String text = Core.app.getClipboardText();
+        if (text == null || text.isBlank()) {
+            Vars.ui.showInfo(lib.t("The clipboard is empty.", "剪贴板为空。"));
+            return;
+        }
+        var pending = new BaseDialog(lib.t("Reading clipboard…", "正在读取剪贴板…"));
+        pending.setFillParent(false);
+        pending.addCloseButton();
+        pending.show();
+        lib.async(() -> SchematicInput.readBase64(text).assessLegacyConfigs(lib.catalog()), input -> {
+            if (!pending.isShown()) return;
+            pending.hide();
+            if (input.structurallyReadable()) open.accept(input);
+            else Vars.ui.showInfo(lib.t("Invalid schematic on clipboard", "剪贴板中的蓝图无效") + "\n" +
+                input.issues().getFirst().detail().replace("[", "[["));
+        }, error -> {
+            if (pending.isShown()) {
+                pending.hide();
+                lib.error(error);
+            }
+        });
     }
 
     public static Dialog top() {

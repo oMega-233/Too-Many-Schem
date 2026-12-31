@@ -18,7 +18,6 @@ import arc.util.Align;
 import io.github.mindustrysim.MschSchematic;
 import io.github.schematiclibrary.compare.ProjectionBuilder;
 import io.github.schematiclibrary.compare.Transform;
-import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.display.DisplayOverlay;
 import io.github.schematiclibrary.mod.edit.StorageRotation;
@@ -26,15 +25,12 @@ import io.github.schematiclibrary.mod.inspect.Inspection;
 import io.github.schematiclibrary.mod.inspect.ReadOnlyConfig;
 import io.github.schematiclibrary.mod.manage.ReviewSession.Side;
 import io.github.schematiclibrary.schematic.BlockCatalog;
-import io.github.schematiclibrary.schematic.SchematicInput;
 import mindustry.core.UI;
 import mindustry.entities.units.BuildPlan;
 import mindustry.game.Schematic;
 import mindustry.gen.Icon;
 import mindustry.ui.Fonts;
 import mindustry.ui.Styles;
-import mindustry.ui.dialogs.BaseDialog;
-import mindustry.ui.dialogs.SchematicsDialog.SchematicImage;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -42,7 +38,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Each framebuffer covers just its own occupied bounds. The camera uses the union of both frames. */
-public final class ReviewCanvas extends Element {
+final class ReviewCanvas extends Element {
     private static final Color difference = Color.valueOf("ff4637dc");
 
     record Pair(Side left, Side right) {
@@ -140,41 +136,9 @@ public final class ReviewCanvas extends Element {
         }
     }
 
-    /** Clipboard previews use the same inspection and camera as either side of a pair. */
-    public static void addSingle(BaseDialog dialog, Library lib, SchematicInput input) {
-        var canvas = new ReviewCanvas(lib, Side.single(input), Set.of(), new Camera(), false);
-        dialog.hidden(canvas::dispose);
-        input.schematic().ifPresent(data -> canvas.addSummary(dialog.cont, data));
-        if (canvas.available()) {
-            dialog.cont.add(canvas).grow().row();
-            dialog.cont.table(tools -> {
-                canvas.camera.controls(tools, lib);
-                tools.label(canvas::status).wrap().growX().padLeft(8);
-            }).growX().row();
-        } else if (canvas.nativeCopy != null && !canvas.nativeCopy.tiles.isEmpty()) {
-            // The host omitted unknown blocks. Tile indices no longer identify the source.
-            dialog.cont.add(new SchematicImage(canvas.nativeCopy)).grow().row();
-            dialog.cont.add(lib.t("Partial preview · missing blocks", "预览不完整 · 缺失方块")).row();
-        } else dialog.cont.add(lib.t("Preview unavailable", "无法预览")).row();
-    }
-
     String dimensions(MschSchematic data) {
         return data.width + "×" + data.height + lib.t(" tiles", " 格") + " · "
             + data.tiles.size() + lib.t(data.tiles.size() == 1 ? " block" : " blocks", " 个方块");
-    }
-
-    private void addSummary(Table header, MschSchematic data) {
-        String description = data.tags.getOrDefault("description", "");
-        String tags = labels();
-        header.table(info -> {
-            info.add(dimensions(data))
-                .color(Color.lightGray);
-            if (!tags.isBlank()) info.add(Dialogs.fittedLabel(tags)).padLeft(12).minWidth(0).ellipsis(true).with(Dialogs::showOverflow);
-        }).growX().padBottom(4).row();
-        if (!description.isBlank()) {
-            header.pane(Styles.smallPane, pane -> pane.add(description).wrap().growX())
-                .scrollX(false).maxHeight(76).growX().padBottom(4).row();
-        }
     }
 
     private final Library lib;

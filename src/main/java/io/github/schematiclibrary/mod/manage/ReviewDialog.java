@@ -65,34 +65,11 @@ final class ReviewDialog extends BaseDialog {
     }
 
     static void paste(Library lib, Source target, Mode mode, Consumer<Boolean> closed) {
-        String text = Core.app.getClipboardText();
-        if (text == null || text.isBlank()) {
-            Vars.ui.showInfo(lib.t("The clipboard is empty.", "剪贴板为空。"));
-            return;
-        }
-        var pending = new BaseDialog(lib.t("Reading clipboard…", "正在读取剪贴板…"));
-        pending.setFillParent(false);
-        pending.addCloseButton();
-        pending.show();
-        lib.async(() -> SchematicInput.readBase64(text), input -> {
-            if (!pending.isShown()) return;
-            pending.hide();
-            clipboard(lib, target, input, mode, closed);
-        }, error -> {
-            if (pending.isShown()) {
-                pending.hide();
-                lib.error(error);
-            }
-        });
+        Dialogs.readClipboard(lib, input -> clipboard(lib, target, input, mode, closed));
     }
 
     static void clipboard(Library lib, Source target, SchematicInput input, Mode mode,
                           Consumer<Boolean> closed) {
-        if (!input.structurallyReadable()) {
-            Vars.ui.showInfo(lib.t("Invalid schematic on clipboard", "剪贴板中的蓝图无效") + "\n" +
-                literal(input.issues().getFirst().detail()));
-            return;
-        }
         new ReviewDialog(lib, target, input, mode, closed).show();
     }
 

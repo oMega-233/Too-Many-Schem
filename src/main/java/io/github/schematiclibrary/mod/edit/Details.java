@@ -10,25 +10,25 @@ import io.github.schematiclibrary.compare.Transform;
 import io.github.schematiclibrary.mod.Dialogs;
 import io.github.schematiclibrary.mod.Library;
 import io.github.schematiclibrary.mod.display.DisplayOverlay;
+import io.github.schematiclibrary.mod.manage.Management;
 import io.github.schematiclibrary.schematic.SchematicInput;
 import mindustry.Vars;
 import mindustry.game.Schematic;
 import mindustry.gen.Icon;
-import mindustry.gen.Tex;
 import mindustry.input.Binding;
 import mindustry.ui.FileChooser;
-import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
 
 /** A window owns one document and its temporary graphics. No live buildings or input plans. */
 public final class Details extends BaseDialog {
     final Library lib;
     final SchematicDraft draft;
-    final boolean editable, nativeMetadata;
+    final boolean editable, nativeMetadata, pasted;
     final Path libraryRoot;
     final String problem;
     final DetailCanvas canvas;
@@ -49,6 +49,10 @@ public final class Details extends BaseDialog {
         open(lib, schematic, input, null);
     }
 
+    public static void paste(Library lib) {
+        Dialogs.readClipboard(lib, input -> show(lib, null, input));
+    }
+
     public static void preview(Library lib, SchematicInput input, Path root) {
         open(lib, null, input, root);
     }
@@ -65,6 +69,7 @@ public final class Details extends BaseDialog {
         super("");
         this.lib = lib;
         this.source = input;
+        pasted = previewRoot == null && input != null && input.source().isEmpty();
         boolean incomplete = input != null && !input.structurallyReadable();
         if (incomplete && schematic == null) throw new IOException(t("Unreadable schematic", "无法读取蓝图"));
         MschSchematic layout = input != null && !incomplete ? input.schematic().orElseThrow()
@@ -229,11 +234,14 @@ public final class Details extends BaseDialog {
         else if (!Core.input.ctrl() && key == Binding.toggleMenus.value.key) {
             togglePanels();
         } else if (Core.input.ctrl()) {
+            if (key == KeyCode.s) {
+                save(Core.input.shift(), false);
+                return;
+            }
             if (!editable) return;
             switch (key) {
                 case z -> change(draft::undo);
                 case y -> change(draft::redo);
-                case s -> save(Core.input.shift(), false);
                 case c -> canvas.copy();
                 case v -> canvas.paste();
                 case a -> canvas.selectAll();
@@ -250,6 +258,34 @@ public final class Details extends BaseDialog {
         hud.navigation();
     }
 
+    private void share(Consumer<byte[]> action) {
+        try {
+            action.accept(draft.shareBytes(source));
+        } catch (IOException | RuntimeException failure) {
+            lib.error(failure);
+        }
+    }
+
+    void copyCode() {
+        if (nativeMetadata || source == null && preview != null && !draft.dirty()) {
+            // Native-only entries and the stock metadata dialog use the game's live copy.
+            Core.app.setClipboardText(Vars.schematics.writeBase64(preview));
+            info("@copied");
+            return;
+        }
+        share(bytes -> {
+            Core.app.setClipboardText(Base64.getEncoder().encodeToString(bytes));
+            info("@copied");
+        });
+    }
+
+    void compare() {
+        if (temporary() && !draft.dirty()) Management.compareClipboard(lib, source);
+        else share(bytes -> Management.compareClipboard(lib, SchematicInput.read(bytes, null)));
+    }
+
+    boolean temporary() { return pasted && source.source().isEmpty(); }
+
     void export() {
         // A batch preview shares the path of the original but may contain different bytes.
         var saved = source == null || ownedPreview ? preview : lib.nativeFor(source);
@@ -257,36 +293,7 @@ public final class Details extends BaseDialog {
             Vars.ui.schematics.showExport(saved);
             return;
         }
-
-        // The Workshop action needs a real MSCH file. Keep the stock copy and file actions
-        // for detached drafts, with one immutable snapshot for both.
-        byte[] bytes;
-        try {
-            bytes = !draft.dirty() && source != null ? source.rawBytes() : draft.encode(true);
-        } catch (IOException failure) {
-            lib.error(failure);
-            return;
-        }
-        var dialog = new BaseDialog("@editor.export");
-        dialog.setFillParent(false);
-        dialog.cont.pane(p -> {
-            p.margin(10);
-            p.table(Tex.button, row -> {
-                row.defaults().size(280, 60).left();
-                row.button("@copy.clipboard", Icon.copy, Styles.flatt, () -> {
-                    Core.app.setClipboardText(Base64.getEncoder().encodeToString(bytes));
-                    Vars.ui.showInfoFade("@copied");
-                    dialog.hide();
-                }).marginLeft(12);
-                row.row();
-                row.button("@export.file", Icon.export, Styles.flatt, () -> {
-                    dialog.hide();
-                    FileChooser.export(name(), Vars.schematicExtension, file -> file.writeBytes(bytes));
-                }).marginLeft(12);
-            });
-        });
-        dialog.addCloseButton();
-        dialog.show();
+        share(bytes -> FileChooser.export(name(), Vars.schematicExtension, file -> file.writeBytes(bytes)));
     }
 
     boolean metadata(Map<String, String> tags) {
@@ -344,7 +351,13 @@ public final class Details extends BaseDialog {
     }
 
     void save(boolean asCopy, boolean exit) {
-        if (!editable || saving) return;
+        if (saving) return;
+        if (temporary() && !asCopy && !draft.dirty()) {
+            // Preserve the original frame, legacy data and configs even when editing is disabled.
+            publish(source.rawBytes(), true, exit || !editable);
+            return;
+        }
+        if (!editable) return;
         boolean copy = asCopy || source == null || !lib.writable(source);
         if (!draft.dirty() && !copy) return;
         if (!copy && canSaveLabels()) {
@@ -361,32 +374,35 @@ public final class Details extends BaseDialog {
                 var tags = new LinkedHashMap<>(draft.state().tags());
                 tags.put("name", value);
                 if (copy) tags.remove("steamid");
-                if (change(() -> draft.apply(draft.state().pieces(), tags))) publish(copy, exit);
+                if (change(() -> draft.apply(draft.state().pieces(), tags))) saveDraft(copy, exit);
             });
-        } else publish(false, exit);
+        } else saveDraft(false, exit);
     }
 
     public record Saved(SchematicInput input) {}
 
-    private void publish(boolean copy, boolean exit) {
+    private void saveDraft(boolean copy, boolean exit) {
         try {
             byte[] bytes = draft.encode(copy);
             NativeLayout.verify(bytes, draft);
-            saving = true;
-            lib.save(source, bytes, name(), copy, saved -> {
-                saving = false;
-                if (saved == null) return;
-                source = saved;
-                draft.saved();
-                summary.rebuild();
-                if (exit) hide();
-                else info(t("Saved", "已保存") + " · " + name());
-                Events.fire(new Saved(saved));
-            }, this::conflict);
+            publish(bytes, copy, exit);
         } catch (IOException | RuntimeException ex) {
-            saving = false;
             lib.error(ex);
         }
+    }
+
+    private void publish(byte[] bytes, boolean copy, boolean exit) {
+        saving = true;
+        lib.save(source, bytes, name(), copy, saved -> {
+            saving = false;
+            if (saved == null) return;
+            source = saved;
+            draft.saved();
+            summary.rebuild();
+            if (exit) hide();
+            else info(t("Saved", "已保存") + " · " + name());
+            Events.fire(new Saved(saved));
+        }, this::conflict);
     }
 
     private void conflict() {

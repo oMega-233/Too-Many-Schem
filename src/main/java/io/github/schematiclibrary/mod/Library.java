@@ -270,10 +270,6 @@ public final class Library implements AutoCloseable {
 
     public void undo(Runnable done) { Management.undo(this, done); }
 
-    public void save(SchematicInput original, byte[] bytes, String name, boolean copy, Consumer<SchematicInput> done) {
-        save(original, bytes, name, copy, done, null);
-    }
-
     public void save(SchematicInput original, byte[] bytes, String name, boolean copy, Consumer<SchematicInput> done,
                      Runnable conflict) {
         boolean create = copy || original == null;

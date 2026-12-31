@@ -74,7 +74,7 @@ public final class Browser {
         else if (lib.history()) new ArchiveHook(lib);
         if (lib.browser() || lib.history()) {
             Dialogs.shortcuts(Vars.ui.schematics, () -> lib.undo(() -> {}),
-                lib.browser() ? () -> ClipboardPreview.show(lib) : null);
+                lib.browser() ? () -> Details.paste(lib) : null);
         }
     }
 
@@ -435,7 +435,7 @@ public final class Browser {
         actions.button(Icon.eraser, Styles.emptyi, this::reset).tooltip(lib.t("Reset all filters", "重置全部筛选"));
         if (local) {
             actions.button(Icon.refresh, Styles.emptyi, () -> lib.refresh()).tooltip(lib.t("Refresh files", "刷新文件"));
-            actions.button(Icon.paste, Styles.emptyi, () -> ClipboardPreview.show(lib)).padLeft(12)
+            actions.button(Icon.paste, Styles.emptyi, () -> Details.paste(lib)).name("preview-clipboard").padLeft(12)
                 .tooltip(lib.t("Preview clipboard", "预览剪贴板"));
             if (lib.editor()) {
                 actions.button(Icon.add, Styles.emptyi, () -> Details.show(lib, null, null))
