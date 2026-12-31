@@ -95,7 +95,7 @@ final class BatchPreview extends BaseDialog {
             hide();
             done.run();
             String message = plan.action().title(lib) + "  × " + plan.before().size();
-            Vars.ui.showInfoFade(message + lib.t(" · Ctrl+Z to undo", " · Ctrl+Z 撤销"));
+            lib.notifyUndoable(message);
         }, error -> {
             writing = false;
             hide();

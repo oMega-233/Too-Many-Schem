@@ -83,6 +83,13 @@ class Screen:
         time.sleep(delay)
         self.read()
 
+    def held_drag(self, x, y, x2, y2):
+        # Android's default draganddrop hold can end before the game's long press.
+        commands = [f'input motionevent DOWN {x} {y}', 'sleep .7']
+        commands.extend(f'input motionevent MOVE {x + (x2-x)*i//6} {y + (y2-y)*i//6}' for i in range(1, 7))
+        commands.append(f'input motionevent UP {x2} {y2}')
+        self.act('; '.join(commands))
+
     def tap(self, key, delay=.37):
         n = self.get(key, touch=True)
         self.act(f'input tap {n.x} {n.y}', delay)
@@ -171,7 +178,7 @@ def batch(s):
     s.tap('batch-toggle')
     s.snap('batch')
     a,b = s.get('schematic-card-0'), s.get('schematic-card-2')
-    s.act(f'input draganddrop {a.x} {a.y} {b.x} {b.y} 420')
+    s.held_drag(a.x, a.y, b.x, b.y)
     check(s.get('batch-count').text.endswith('10/13'), 'hold and sweep 3 cards')
     s.tap('batch-select-all')
     check(s.get('batch-count').text.endswith('13/13'), 'select all')
@@ -187,6 +194,7 @@ def batch(s):
     s.tap('batch-accept')
     check(contents() == before and s.matches('OK'), 'preview has no disk effects')
     s.tap('OK', 1.4)
+    s.snap('batch-applied')
     check(len(contents()-before) == affected > 0, f'updated {affected} files')
     toolbar(s, 1)
     check(contents() == before, 'undo restores every path and byte')
@@ -221,7 +229,7 @@ def draft(s):
     check(canvas()[:2] == (0, True), 'tap queues without committing')
     s.tap('confirmplace')
     check(canvas()[:2] == (1, False), 'confirm placement')
-    s.act('input draganddrop 740 530 970 530 660')
+    s.held_drag(740, 530, 970, 530)
     s.snap('line')
     check(canvas()[:2] == (1, True), 'line is staged')
     s.tap('confirmplace')
@@ -286,11 +294,17 @@ def review(s):
     s.tap('Schematics')
     s.tap('Find duplicates', 1.8)
     check(s.w > s.h and len(s.matches('ReviewCanvas')) == 2, 'landscape review')
-    s.snap('review')
+    s.snap('small-review' if s.h == 800 else 'review')
     if s.matches('review-rules'):
         for page in ['rules', 'results', 'library']:
             s.tap('review-'+page)
-            s.snap('review-'+page)
+            s.snap('small-'+page)
+            if page == 'library':
+                for key in ('archive-folder', 'archive-suffix'):
+                    button = s.get(key, touch=True)
+                    label = next(n for n in s.matches(button.text) if n.kind == 'Label')
+                    # Flat buttons stretch the label to fill the cell vertically.
+                    check(label.w >= 100 * s.scale, 'archive option width '+key)
         s.tap('review-library')
     s.tap('review-diff')
     a = s.get('ReviewCanvas')
@@ -299,7 +313,7 @@ def review(s):
     left,right = s.matches('ReviewCanvas')
     zoom, shift = map(float, left.text.split())
     check(zoom > 2 and shift != 0 and left.text == right.text, 'synchronous review zoom and pan')
-    s.snap('review-zoom')
+    s.snap('small-review-zoom' if s.h == 800 else 'review-zoom')
     s.tap('review-back', 1.6)
 
 
@@ -340,6 +354,19 @@ def merge(s):
     s.tap('Back')
 
 
+def compact_review(s):
+    # Restart after the density change so the game recomputes its UI scale.
+    shell(f'am force-stop {GAME}; wm size 800x1600; wm density 340; wm user-rotation lock 1')
+    try:
+        shell(f'am start -n {GAME}/mindustry.android.AndroidLauncher')
+        time.sleep(10)
+        s.read()
+        check(s.title == 'Menu' and s.h == 800, 'compact screen')
+        review(s)
+    finally:
+        shell('wm size reset; wm density reset; wm user-rotation lock 0')
+
+
 def main():
     check(adb('emu','avd','name').splitlines()[0]=='TMS34','test AVD')
     s = Screen()
@@ -358,6 +385,7 @@ def main():
     s.back()
     review(s)
     merge(s)
+    compact_review(s)
     check(returned >= portrait*.8, f'portrait search full width after rotation ({returned} vs {portrait})')
 
 

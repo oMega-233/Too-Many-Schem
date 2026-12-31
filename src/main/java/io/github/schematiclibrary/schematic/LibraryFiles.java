@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -42,8 +43,7 @@ public final class LibraryFiles {
                 return FileVisitResult.CONTINUE;
             }
         });
-        files.sort(order(root));
-        return List.copyOf(files);
+        return ordered(root, files);
     }
 
     /** True for a supported schematic path inside the library, excluding archive folders. */
@@ -66,14 +66,19 @@ public final class LibraryFiles {
         return a.startsWith(b) || b.startsWith(a);
     }
 
-    public static Comparator<Path> order(Path directory) {
+    /** Compute each relative path and case-folded key once, including on Android's UnixPath. */
+    public static List<Path> ordered(Path directory, Collection<Path> files) {
+        record Entry(Path path, String relative, String key) {}
         Path root = directory.toAbsolutePath().normalize();
-        return Comparator.comparing((Path path) -> sortKey(root.relativize(path)))
-            .thenComparing(path -> root.relativize(path).toString());
-    }
-
-    private static String sortKey(Path relative) {
-        return relative.toString().replace('\\', '/').toLowerCase(Locale.ROOT);
+        var entries = new ArrayList<Entry>(files.size());
+        for (Path file : files) {
+            String relative = root.relativize(file).toString();
+            entries.add(new Entry(file, relative, relative.replace('\\', '/').toLowerCase(Locale.ROOT)));
+        }
+        entries.sort(Comparator.comparing(Entry::key).thenComparing(Entry::relative));
+        var result = new ArrayList<Path>(entries.size());
+        for (var entry : entries) result.add(entry.path());
+        return List.copyOf(result);
     }
 
     private static boolean isArchiveDirectory(Path path) {

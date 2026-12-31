@@ -29,6 +29,14 @@ final class LibraryFilesTest {
             LibraryFiles.discover(temporary, () -> true));
     }
 
+    @Test void foldedRelativePathsKeepTheirOriginalCaseAsTieBreaker() {
+        var lower = temporary.resolve("unit/a.msch");
+        var upper = temporary.resolve("Unit/A.msch");
+        var other = temporary.resolve("unit/B.msch");
+        assertEquals(List.of(upper, lower, other),
+            LibraryFiles.ordered(temporary, List.of(other, lower, upper)));
+    }
+
     @Test void containsOnlyAcceptsSupportedNonArchivedPathsInsideTheRoot() throws Exception {
         Path nested = Files.createDirectories(temporary.resolve("subfolder"));
         Path archived = Files.createDirectories(temporary.resolve("_archive"));

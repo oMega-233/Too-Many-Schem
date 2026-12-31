@@ -15,6 +15,13 @@ On WSL2, if the user lacks the KVM group, use `boot-wsl` instead of `boot`.
 This explicitly uses the distro's root account for setpriv and drops privileges
 before starting the emulator. It adds the KVM group only to that process.
 
+For a separate WSLg hardware run, use
+`MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA scripts/android/avd.sh boot-wsl-host`
+with the appropriate adapter name. This uses D3D12 for OpenGL and disables
+Vulkan. Confirm the guest renderer with
+`.gradle/android-test/sdk/platform-tools/adb -s emulator-5586 shell dumpsys SurfaceFlinger | grep 'GLES:'`.
+Keep the backend constant within each before/after comparison.
+
 In a second terminal, wait for Android to start. **Provision clears Mindustry
 data on the dedicated TMS34 emulator (port 5586)**, disables networking there,
 and installs the app, mod, test probes, 13 synthetic schematics and a ZIP.
@@ -67,6 +74,6 @@ remain unrestricted. `results/performance.tsv` records time from the Arc touch
 release to the first UI draw ending with card zero mounted, host idle time, swapped-out pages, throttle counts,
 and SurfaceFlinger presentation intervals during three swipes. This measures
 a warm open, excluding input delivery and full thumbnail completion.
-CPU quotas simulate scheduling pressure. SwiftShader, host contention and
+CPU quotas simulate scheduling pressure. The renderer, host contention and
 the x86 guest limit comparisons with physical ARM phones. If interrupted,
 use `quota restore` before stopping the emulator.

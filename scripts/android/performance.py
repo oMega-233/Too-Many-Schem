@@ -32,9 +32,10 @@ def sample(screen):
     assert screen.matches(first), 'Reset the scroll position before benchmarking'
     layer = shell('dumpsys SurfaceFlinger --list | grep "^SurfaceView.*anuke.*BLAST"')
     assert layer and '\n' not in layer
+    # Keep the three swipes below SurfaceFlinger's 127-frame history at 60 Hz.
     data = shell('dumpsys SurfaceFlinger --latency-clear; date +%s%N; '
                  'for i in 1 2 3; do input touchscreen swipe 665 876 665 318 620; done; '
-                 'sleep .16; date +%s%N; dumpsys SurfaceFlinger --latency "' + layer + '"')
+                 'sleep .04; date +%s%N; dumpsys SurfaceFlinger --latency "' + layer + '"')
     start, end, *rows = data.splitlines()
     seconds = (int(end) - int(start)) / 1e9
     assert seconds > 0

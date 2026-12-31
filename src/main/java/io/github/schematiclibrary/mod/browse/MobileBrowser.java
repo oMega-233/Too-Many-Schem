@@ -22,7 +22,7 @@ final class MobileBrowser extends WidgetGroup {
 
     static boolean expanded() { return Core.settings.getBool(key, false); }
 
-    MobileBrowser(BaseDialog dialog, Library lib, boolean local, Runnable change) {
+    MobileBrowser(BaseDialog dialog, Library lib, Runnable change) {
         touchable = Touchable.childrenOnly;
         setFillParent(true);
         toggle = new ImageButton(Icon.filter, Styles.defaulti);
@@ -35,15 +35,14 @@ final class MobileBrowser extends WidgetGroup {
             });
             toggle.update(() -> toggle.setChecked(panel instanceof BlockPicker));
         }
-        if (local) {
-            float width = Core.scene.getWidth() / Scl.scl();
-            float size = Math.min(210, (width - (lib.filters() ? 140 : 28)) / 2);
-            if (dialog.buttons.getChildren().size == 2) {
-                for (var cell : dialog.buttons.getCells()) cell.width(size);
-                dialog.buttons.invalidateHierarchy();
-            }
-        }
         dialog.addChild(this);
+    }
+
+    static void fitButtons(BaseDialog dialog, float width, boolean filters) {
+        if (dialog.buttons.getChildren().size != 2) return;
+        float size = Math.min(210, (width - (filters ? 140 : 28)) / 2);
+        for (var cell : dialog.buttons.getCells()) cell.width(size);
+        dialog.buttons.invalidateHierarchy();
     }
 
     void show(Table next) {

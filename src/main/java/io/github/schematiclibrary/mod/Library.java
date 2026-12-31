@@ -264,8 +264,12 @@ public final class Library implements AutoCloseable {
         ArchiveMode mode = archiveMode();
         write(files -> files.archive(List.of(input), root, mode), () -> {
             done.run();
-            Vars.ui.showInfoFade(t("Archived. Ctrl+Z to undo.", "已归档，按 Ctrl+Z 撤销。"));
+            notifyUndoable(t("Archived", "已归档"));
         });
+    }
+
+    public void notifyUndoable(String message) {
+        Vars.ui.showInfoFade(Vars.mobile ? message : message + t(" · Ctrl+Z to undo", " · Ctrl+Z 撤销"));
     }
 
     public void undo(Runnable done) { Management.undo(this, done); }

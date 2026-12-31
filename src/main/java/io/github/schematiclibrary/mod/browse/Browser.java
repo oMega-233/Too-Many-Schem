@@ -67,7 +67,7 @@ public final class Browser {
     private boolean nativeChange, extracting, submit, open;
     private volatile int extractionSession;
     private int nativeRows, prepared;
-    private float scroll;
+    private float scroll, toolbarWidth;
     private SchematicInput justSaved;
 
     public static void install(Library lib) {
@@ -276,7 +276,7 @@ public final class Browser {
         body.add(content).grow();
         if (Vars.mobile) {
             if (mobile != null) mobile.remove();
-            mobile = new MobileBrowser(dialog, lib, local, this::togglePicker);
+            mobile = new MobileBrowser(dialog, lib, this::togglePicker);
         } else if (local) body.addChild(tags.help().visible(() -> selection == null));
         Cell<?> slot = dialog.cont.getCell(pane);
         slot.setElement(body);
@@ -489,19 +489,33 @@ public final class Browser {
     }
 
     private void touchToolbar(Table row) {
-        float width = Core.scene.getWidth() / Scl.scl();
-        boolean wide = width >= 890, medium = width >= 660, regular = width >= 500;
-        if (wide) scopes(row);
-        else {
-            Element zoom = row.getChildren().first();
-            zoom.touchable = Touchable.enabled;
-            zoom.clicked(() -> {
-                var popup = new Popup();
-                scopes(popup.cont);
-                popup.showAt(zoom);
-            });
-        }
-        count = row.add("").padLeft(8).padRight(6).get();
+        Element zoom = row.getChildren().first();
+        zoom.clicked(() -> {
+            var popup = new Popup();
+            scopes(popup.cont);
+            popup.showAt(zoom);
+        });
+        count = new Label("");
+        var controls = row.table().get();
+        // The stock resize callback skips covered dialogs. Reflow only our controls,
+        // preserving the field, selection and grid even when a detail view is on top.
+        Runnable resize = () -> {
+            float width = Core.scene.getWidth() / Scl.scl();
+            if (width == toolbarWidth && controls.hasChildren()) return;
+            toolbarWidth = width;
+            controls.clearChildren();
+            zoom.touchable = width < 890 ? Touchable.enabled : Touchable.disabled;
+            controls.table(t -> touchActions(t, width));
+            if (local) MobileBrowser.fitButtons(dialog, width, lib.filters());
+        };
+        resize.run();
+        controls.update(resize);
+    }
+
+    private void touchActions(Table row, float width) {
+        boolean medium = width >= 660, regular = width >= 500;
+        if (width >= 890) scopes(row);
+        row.add(count).padLeft(8).padRight(6);
         row.defaults().size(48);
         row.button(Icon.eraser, Styles.emptyi, this::reset);
         if (!local) return;

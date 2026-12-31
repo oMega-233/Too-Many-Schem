@@ -104,18 +104,27 @@ provision() {
 
 case ${1:-} in
     setup) setup ;;
-    boot|boot-wsl)
+    boot|boot-wsl|boot-wsl-host)
         adb start-server
         args=(-avd TMS34 -port 5586 -no-window -no-audio -no-snapshot -no-boot-anim
-            -gpu swiftshader -accel on -memory 3072 -cores 4 -no-metrics)
-        if [[ $1 == boot-wsl ]]; then
+            -accel on -memory 3072 -cores 4 -no-metrics)
+        renderer=()
+        if [[ $1 == boot-wsl-host ]]; then
+            args+=(-gpu host -feature -Vulkan)
+            renderer=(DISPLAY="${DISPLAY:?WSLg required}" LD_LIBRARY_PATH=/usr/lib/wsl/lib
+                GALLIUM_DRIVER=d3d12 MESA_LOADER_DRIVER_OVERRIDE=d3d12
+                MESA_D3D12_DEFAULT_ADAPTER_NAME="${MESA_D3D12_DEFAULT_ADAPTER_NAME:-}")
+        else
+            args+=(-gpu swiftshader)
+        fi
+        if [[ $1 != boot ]]; then
             # Grant KVM for this unprivileged emulator only. No account or device mode changes.
             kvm=$(getent group kvm | cut -d: -f3)
             exec wsl.exe -d "${WSL_DISTRO_NAME:?}" -u root --cd "$work" --exec /usr/bin/setpriv \
                 --reuid="$(id -u)" --regid="$(id -g)" --groups="$(id -g),$kvm" --reset-env \
                 /usr/bin/env ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" \
                 ANDROID_AVD_HOME="$ANDROID_AVD_HOME" ANDROID_USER_HOME="$ANDROID_USER_HOME" \
-                HOME="$HOME" "$ANDROID_HOME/emulator/emulator" "${args[@]}"
+                HOME="$HOME" "${renderer[@]}" "$ANDROID_HOME/emulator/emulator" "${args[@]}"
         fi
         exec emulator "${args[@]}" ;;
     provision) provision ;;
@@ -133,5 +142,5 @@ case ${1:-} in
         adb wait-for-device
         python3 "$src/test.py" ;;
     stop) device; adb emu kill ;;
-    *) echo "Usage: $0 setup|boot|boot-wsl|provision|benchmark-library ABSOLUTE_PATH|test|stop" >&2; exit 2 ;;
+    *) echo "Usage: $0 setup|boot|boot-wsl|boot-wsl-host|provision|benchmark-library ABSOLUTE_PATH|test|stop" >&2; exit 2 ;;
 esac

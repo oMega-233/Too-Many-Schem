@@ -189,8 +189,10 @@ final class ReviewDialog extends BaseDialog {
     }
 
     private void archiveControls(Table row) {
-        row.add(lib.t("Archive", "归档")).color(Pal.accent).padRight(8);
-        row.table(options -> {
+        // The mobile bulk action on the next row must not widen the Archive label column.
+        Table selector = Vars.mobile ? row.table().growX().get() : row;
+        selector.add(lib.t("Archive", "归档")).color(Pal.accent).padRight(8);
+        selector.table(options -> {
             for (var method : ArchiveMode.values()) {
                 boolean suffix = method == ArchiveMode.APPEND_ARCHIVED_EXTENSION;
                 options.button(suffix ? lib.t(".archived", "追加 .archived") : lib.t("_archive/", "移至 _archive"),
@@ -512,7 +514,7 @@ final class ReviewDialog extends BaseDialog {
             target = root.equals(lib.root()) ? Management.current(lib)
                 : new Source(root, target.files().stream().filter(file -> !removed.contains(file)).collect(immutableList()));
             compare();
-            Vars.ui.showInfoFade(lib.t("Archived. Ctrl+Z to undo.", "已归档，按 Ctrl+Z 撤销。"));
+            lib.notifyUndoable(lib.t("Archived", "已归档"));
         });
     }
 

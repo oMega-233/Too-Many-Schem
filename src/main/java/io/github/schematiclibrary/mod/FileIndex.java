@@ -54,7 +54,7 @@ final class FileIndex {
             if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) files.put(path, read(path));
             else files.remove(path);
         }
-        return snapshot(files.keySet().stream().sorted(LibraryFiles.order(root)).collect(immutableList()));
+        return snapshot(LibraryFiles.ordered(root, files.keySet()));
     }
 
     private SchematicInput read(Path path) {
