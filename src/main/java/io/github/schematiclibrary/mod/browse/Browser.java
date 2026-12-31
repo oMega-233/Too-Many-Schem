@@ -362,7 +362,11 @@ public final class Browser {
 
     /** Text edits update matches and dim unavailable blocks without rebuilding the palette. */
     private List<BrowseEntry> filter(boolean queryChanged) {
-        if (queryChanged) submit = false;
+        if (queryChanged) {
+            submit = false;
+            extractionSession++;
+        }
+        String needle = query.searchText();
         List<SavedText> pending = new ArrayList<>();
         int failures = 0;
         if (query.searching() && !query.scopes.isEmpty()) {
@@ -370,7 +374,7 @@ public final class Browser {
                 boolean failed = false;
                 for (var scope : query.scopes) {
                     var field = scope.field(row);
-                    if (field.pending()) pending.add(field);
+                    if (field.pending(needle)) pending.add(field);
                     failed |= field.failed();
                 }
                 if (failed) failures++;
@@ -382,8 +386,9 @@ public final class Browser {
             lib.async(() -> {
                 var results = new ArrayList<SavedText.Extraction>();
                 for (var item : pending) {
-                    if (session != extractionSession) break;
-                    results.add(item.extract());
+                    var result = item.extract(needle, () -> session != extractionSession);
+                    if (result == null) break;
+                    results.add(result);
                 }
                 return results;
             }, extracted -> {

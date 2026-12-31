@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import mindustry.game.Schematic;
 import mindustry.world.Block;
@@ -143,25 +144,46 @@ final class BrowseEntry {
         final List<Object> values = new ArrayList<>();
         private Extraction result;
 
-        boolean pending() { return !values.isEmpty() && result == null; }
-        boolean failed() { return result != null && result.failed(); }
-        boolean matches(String text) { return result != null && result.text().contains(text); }
+        private static final int CHUNK = 64 * 1024;
 
-        Extraction extract() {
-            boolean failed = false;
+        boolean pending(String query) {
+            return !values.isEmpty() && (result == null || result.text == null && !query.equals(result.query));
+        }
+
+        boolean failed() { return result != null && result.failed; }
+
+        boolean matches(String query) {
+            if (result == null) return false;
+            return result.text != null ? result.text.contains(query) : result.hit && query.equals(result.query);
+        }
+
+        // Cache ordinary schematics for instant keystrokes. A multi-display schematic can
+        // expand to hundreds of MB, so search it incrementally and retain only the answer.
+        Extraction extract(String query, BooleanSupplier cancelled) {
+            boolean failed = false, chunked = false, hit = false;
             StringBuilder text = new StringBuilder();
             for (var value : values) {
+                if (cancelled.getAsBoolean()) return null;
                 try {
                     String raw = value instanceof String s ? s : MschSchematic.readLogicConfig((byte[])value).code;
+                    if (hit) continue; // Still check remaining configs for read errors.
                     text.append(raw.toLowerCase(java.util.Locale.ROOT)).append('\n');
                 } catch (IOException | RuntimeException error) {
                     failed = true;
                 }
+                if (text.length() >= CHUNK) {
+                    chunked = true;
+                    hit = text.indexOf(query) >= 0;
+                    // Keep matches that span two processor programs, including the newline.
+                    int keep = query.indexOf('\n') < 0 ? 0 : query.length() - 1;
+                    text.delete(0, Math.max(0, text.length() - keep));
+                }
             }
-            return new Extraction(this, text.toString(), failed);
+            return chunked ? new Extraction(this, null, query, hit || text.indexOf(query) >= 0, failed)
+                : new Extraction(this, text.toString(), null, false, failed);
         }
 
-        record Extraction(SavedText target, String text, boolean failed) {
+        record Extraction(SavedText target, String text, String query, boolean hit, boolean failed) {
             void publish() { target.result = this; }
         }
     }

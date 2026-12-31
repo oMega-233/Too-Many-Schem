@@ -9,7 +9,6 @@ import io.github.schematiclibrary.schematic.BlockCatalog.Category;
 import io.github.schematiclibrary.schematic.BlockCatalog.ConfigKind;
 import io.github.schematiclibrary.schematic.SchematicHitTest;
 import io.github.schematiclibrary.schematic.SchematicInput;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,7 +19,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.zip.DeflaterOutputStream;
 
 import static io.github.schematiclibrary.RuntimeSupport.immutableList;
 
@@ -345,14 +343,11 @@ public final class ProjectionBuilder {
         out.append(value.length()).append('#').append(value);
     }
 
-    /** Keep long programs lossless without expanding a large console's code into every comparison key. */
-    private static String programKey(String code) throws IOException {
+    // The canonical key contains every processor in the layout. Even compressed programs
+    // can total tens of MiB per orientation. Hash the decoded source once, never its links.
+    private static String programKey(String code) {
         if (code.length() <= 4096) return "logic:" + code.length() + "#" + code;
-        var compact = new ByteArrayOutputStream();
-        try (var stream = new DeflaterOutputStream(compact)) {
-            stream.write(code.getBytes(StandardCharsets.UTF_8));
-        }
-        return "logic-z:" + compact.size() + "#" + new String(compact.toByteArray(), StandardCharsets.ISO_8859_1);
+        return "logic-sha256:" + SchematicInput.digest(code.getBytes(StandardCharsets.UTF_8));
     }
 
     private record SourceBuilding(int index, MschSchematic.Tile tile, Block block, Config config) {}
@@ -366,7 +361,7 @@ public final class ProjectionBuilder {
 
     // Review uses the saved cell. For automatic skipping, resolve it to the building centre.
     // Both vectors are measured in half tiles relative to the processor centre.
-    private Config processor(MschSchematic.Tile tile, Block block, MschSchematic.LogicConfig logic) throws IOException {
+    private Config processor(MschSchematic.Tile tile, Block block, MschSchematic.LogicConfig logic) {
         record Named(String name, Transform.Point target) {}
         var links = new ArrayList<Named>(logic.links.size());
         for (var link : logic.links) {

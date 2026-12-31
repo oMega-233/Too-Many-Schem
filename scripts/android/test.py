@@ -110,7 +110,8 @@ class Screen:
         check((self.w > self.h) == landscape, f'rotation {self.w}x{self.h}')
 
     def count(self):
-        return next(int(n.text.split()[0]) for n in self.nodes if re.fullmatch(r'\d+ / \d+', n.text))
+        return next(int(n.text.split()[0]) for n in self.nodes
+                    if re.fullmatch(r'\d+ / \d+(?: \[orange\]! \d+)?', n.text))
 
     def pinch(self, x, y):
         result = shell(f'am instrument -w -e x {x} -e y {y} tms.test/.Gestures')

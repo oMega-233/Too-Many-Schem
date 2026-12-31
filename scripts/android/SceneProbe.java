@@ -6,6 +6,7 @@ import arc.files.Fi;
 import arc.math.geom.Vec2;
 import arc.scene.Element;
 import arc.scene.Group;
+import arc.scene.event.ChangeListener.ChangeEvent;
 import arc.scene.ui.*;
 import arc.input.InputProcessor;
 import arc.input.KeyCode;
@@ -24,6 +25,56 @@ public final class SceneProbe extends Mod {
     private boolean opening;
     private final StringBuilder rows = new StringBuilder();
 
+    private final Timing timing = new Timing();
+    private TextField observed;
+
+    // Clock starts inside Arc. ADB, keyboard display and physical input delivery are excluded.
+    private static final class Timing {
+        private long start, first, ready, previous, longest;
+        private int frames, slow, stalls;
+        private String origin = "-";
+        private Label count;
+
+        void begin(String kind) {
+            origin = kind;
+            start = previous = System.nanoTime();
+            first = ready = longest = 0;
+            frames = slow = stalls = 0;
+        }
+
+        void drawn(Dialog dialog) {
+            if (start == 0) return;
+            long now = System.nanoTime();
+            if (first == 0) first = now - start;
+            if (previous != 0) {
+                long dt = now - previous;
+                longest = Math.max(longest, dt);
+                if (dt > 33_333_333L) slow++;
+                if (dt > 100_000_000L) stalls++;
+            }
+            previous = now;
+            frames++;
+            if (ready != 0 || dialog == null) return;
+            boolean completed = switch (dialog.getClass().getSimpleName()) {
+                case "SchematicsDialog" -> count != null && count.isDescendantOf(dialog)
+                    && count.getText().indexOf("…") < 0;
+                case "ReviewDialog" -> Reflect.get(dialog, "report") != null;
+                case "BatchDialog" -> Reflect.get(Reflect.<Object>get(dialog, "progress"), "status") == null;
+                case "BatchPreview" -> true;
+                default -> false;
+            };
+            if (completed) ready = now - start;
+        }
+
+        void append(StringBuilder rows) {
+            rows.append("Clock\toperation\t0\t0\t0\t0\t-\t-\t").append(origin).append(' ')
+                .append(start).append(' ').append(first).append(' ').append(ready).append(' ')
+                .append(longest).append(' ').append(frames).append(' ').append(slow).append(' ').append(stalls).append('\n');
+            // Do not attribute the probe's scene traversal and file IO to the game.
+            previous = 0;
+        }
+    }
+
     public SceneProbe() {
         Events.on(ClientLoadEvent.class, e -> {
             Core.input.getInputProcessors().insert(0, new InputProcessor() {
@@ -37,11 +88,14 @@ public final class SceneProbe extends Mod {
                 @Override public boolean scrolled(float x, float y) { return false; }
                 @Override public boolean touchUp(int x, int y, int id, KeyCode key) {
                     release = System.nanoTime();
+                    timing.begin("up");
                     return false;
                 }
             });
             Events.run(Trigger.uiDrawEnd, () -> {
-                if (Dialogs.top() != Vars.ui.schematics) opening = true;
+                var dialog = Dialogs.top();
+                timing.drawn(dialog);
+                if (dialog != Vars.ui.schematics) opening = true;
                 else if (opening && Vars.ui.schematics.find("schematic-card-0") != null) {
                     opening = false;
                     openNanos = System.nanoTime() - release;
@@ -61,6 +115,7 @@ public final class SceneProbe extends Mod {
                         .append('\t').append(Core.graphics.getWidth()).append('\t').append(Core.graphics.getHeight())
                         .append('\t').append(Scl.scl()).append('\n');
                     rows.append("Clock\topen-ns\t0\t0\t0\t0\t-\t-\t").append(openNanos).append('\n');
+                    timing.append(rows);
                     if (dialog == null) {
                         for (Element child : Core.scene.getElements()) visit(child);
                     } else visit(dialog);
@@ -79,8 +134,21 @@ public final class SceneProbe extends Mod {
         String kind = node.getClass().getSimpleName();
         String name = node.name == null ? "" : node.name;
         String text = "";
-        if (node instanceof Label label) text = label.getText().toString();
-        if (node instanceof TextField input) text = input.getText();
+        if (node instanceof Label label) {
+            text = label.getText().toString();
+            if (Dialogs.top() == Vars.ui.schematics && text.matches("[0-9]+ / [0-9]+.*")) timing.count = label;
+        }
+        if (node instanceof TextField input) {
+            text = input.getText();
+            if (input != observed && Dialogs.top() == Vars.ui.schematics) {
+                observed = input;
+                input.addCaptureListener(event -> {
+                    if (event instanceof ChangeEvent) timing.begin("change");
+                    return false;
+                });
+            }
+        }
+        if (node instanceof Slider slider) text = String.valueOf(slider.getValue());
         if (node instanceof TextButton button) text = button.getText().toString();
         if (kind.equals("DetailCanvas")) {
             Object view = Reflect.get(node, "view");

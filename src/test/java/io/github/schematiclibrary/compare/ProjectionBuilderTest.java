@@ -35,6 +35,19 @@ final class ProjectionBuilderTest {
     }
 
     @Test
+    void processorKeysStayBoundedForIncompressibleCode() throws Exception {
+        var random = new java.util.Random(90210);
+        var code = new StringBuilder();
+        for (int i = 0; i < 6500; i++) code.append((char)random.nextInt(32, 127));
+        var saved = MschSchematic.writeLogicConfig(code.toString(), List.of());
+        var processor = tile("micro-processor", 0, 0, saved, 14, 0);
+        var large = prepared("large", schematic(2, 2, processor), Rules.defaults());
+        var same = prepared("same", schematic(2, 2, processor), Rules.defaults());
+        assertTrue(MatchIndex.canonical(large).key().length() < 256);
+        assertEquals(1, MatchIndex.compareAll(List.of(large, same), new SearchOptions(0)).exactGroups().size());
+    }
+
+    @Test
     void evenSizeAndDirectionRotateTogetherForExactMatching() throws Exception {
         MschSchematic source = schematic(8, 8,
             tile("silicon-smelter", 1, 1, null, 0, 0),

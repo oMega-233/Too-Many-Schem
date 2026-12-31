@@ -194,20 +194,20 @@ class BrowseQueryTest {
         var entry = entry(Map.of(), List.of(tile("message", 0, 0, "memo", 4, 0),
             tile("micro-processor", 1, 0, new byte[]{1, 2}, 14, 0),
             tile("micro-processor", 2, 0, MschSchematic.writeLogicConfig("print \"[blue]value42\"", List.of()), 14, 0)));
-        assertTrue(entry.messages.pending());
-        assertTrue(entry.code.pending());
+        assertTrue(entry.messages.pending("memo"));
+        assertTrue(entry.code.pending("value42"));
         query.search("MEMO");
         assertFalse(query.matches(entry));
-        entry.messages.extract().publish();
+        entry.messages.extract("memo", () -> false).publish();
         assertFalse(query.matches(entry));
         query.toggle(BrowseQuery.Scope.MESSAGES);
         assertTrue(query.matches(entry));
-        assertTrue(entry.code.pending());
+        assertTrue(entry.code.pending("value42"));
         query.search("VALUE42");
         assertFalse(query.matches(entry));
         query.toggle(BrowseQuery.Scope.CODE);
         assertTrue(query.pending(entry));
-        entry.code.extract().publish();
+        entry.code.extract("value42", () -> false).publish();
         assertTrue(entry.code.failed());
         assertFalse(query.pending(entry));
         assertTrue(query.matches(entry));
@@ -218,6 +218,32 @@ class BrowseQueryTest {
         query.clear();
         query.search("value42");
         assertFalse(query.matches(entry));
+    }
+
+    @Test
+    void largeProcessorSearchKeepsOnlyTheCurrentAnswerAndMatchesAcrossChunks() throws IOException {
+        var code = new BrowseEntry.SavedText();
+        var longProgram = MschSchematic.writeLogicConfig("x".repeat(70_000) + "END", List.of());
+        code.values.add(longProgram);
+        code.values.add(MschSchematic.writeLogicConfig("Start", List.of()));
+        code.values.add(new byte[]{1, 2});
+        String query = "end\nstart";
+        var scan = code.extract(query, () -> false);
+        assertNull(scan.text());
+        scan.publish();
+        assertTrue(code.matches(query));
+        assertTrue(code.failed());
+        assertFalse(code.pending(query));
+        assertTrue(code.pending("absent"));
+        assertFalse(code.matches("absent"));
+        assertNull(code.extract("absent", () -> true));
+        code.extract("absent", () -> false).publish();
+        assertFalse(code.matches("absent"));
+        assertFalse(code.pending("absent"));
+        assertTrue(code.pending(query));
+        code.extract("end", () -> false).publish();
+        assertTrue(code.matches("end"));
+        assertTrue(code.failed());
     }
 
     @Test

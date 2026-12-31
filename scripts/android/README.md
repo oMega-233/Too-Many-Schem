@@ -45,6 +45,22 @@ compares the original portrait search width with the width after rotating
 inside details. Use the pinned default screen size and leave Android animations
 disabled as configured by provision.
 
+## Timing individual actions
+
+Read a scene before the action to attach the search observer. Each subsequent
+scene contains a `Clock` row named `operation`. Its final field contains
+`origin start first ready longest frames over33 over100`, separated by spaces.
+The clock starts on Arc touch release (`up`) or a search text change (`change`).
+Times are nanoseconds. Only `start` is absolute on the device's monotonic clock.
+`first` ends at the next UI draw end. It excludes input delivery and display
+presentation. `ready` follows the comparison result, settled search counter,
+batch configuration or preview. Verify the expected dialog before using it.
+Zero means no matching draw was observed.
+
+`longest` includes the initial delay and subsequent draw intervals until the
+scene request. The counters track intervals over 33.33 and 100 ms. The interval
+across a probe dump is excluded. Leave the game untouched between actions.
+
 ## Optional four-core CPU comparison on WSL2
 
 Use `scripts/android/avd.sh benchmark-library /absolute/path/to/fixtures` to

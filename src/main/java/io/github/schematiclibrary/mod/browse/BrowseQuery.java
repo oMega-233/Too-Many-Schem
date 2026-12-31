@@ -65,7 +65,7 @@ final class BrowseQuery {
 
     boolean pending(BrowseEntry entry) {
         if (!searching()) return false;
-        for (var scope : scopes) if (scope.field(entry).pending()) return true;
+        for (var scope : scopes) if (scope.field(entry).pending(text)) return true;
         return false;
     }
 
@@ -77,6 +77,7 @@ final class BrowseQuery {
         return symbols.matcher(normalized).replaceAll("");
     }
 
+    String searchText() { return text; }
     String rawText() { return rawText; }
 
     void search(String raw) {
