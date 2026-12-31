@@ -132,6 +132,33 @@ final class DisplayOverlayTest {
         assertEquals(gl.uploads, gl.deletions);
     }
 
+    @Test void pendingPreviewEndsOnSuccessFailureOrEdit() throws Exception {
+        var blocked = new CountDownLatch(1);
+        var workers = barriers(blocked, true);
+        var drawing = DisplayOverlay.forLayout(source(), null, true);
+        var edited = DisplayOverlay.forLayout(source(), null, true);
+        var invalid = DisplayOverlay.forLayout(MschSchematic.create(6, 6, Map.of(), List.of(
+            MschSchematic.tile("logic-display", 2, 2, null, 0, 0),
+            MschSchematic.tile("micro-processor", 0, 0, new byte[]{1}, 14, 0))), null, false);
+        try {
+            for (var view : List.of(drawing, edited, invalid)) {
+                view.drawAt(0, 0, 32);
+                assertEquals(DisplayOverlay.Badge.RENDERING, view.badge());
+            }
+            edited.freeze();
+            assertEquals(DisplayOverlay.Badge.NONE, edited.badge());
+        } finally {
+            blocked.countDown();
+        }
+        for (var worker : workers) assertTrue(worker.get(5, TimeUnit.SECONDS));
+        drainWorker();
+        for (var view : List.of(drawing, edited, invalid)) view.drawAt(0, 0, 32);
+        assertEquals(DisplayOverlay.Badge.NONE, drawing.badge());
+        assertEquals(DisplayOverlay.Badge.NONE, edited.badge());
+        assertEquals(DisplayOverlay.Badge.UNAVAILABLE, invalid.badge());
+        assertFalse(invalid.status().isEmpty());
+    }
+
     @Test void staggeredWritersCopyLivePixelsAndUploadOnlyTheScreensThatChanged() throws Exception {
         var writer = MschSchematic.writeLogicConfig("""
             draw clear 255 0 0

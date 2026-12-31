@@ -169,6 +169,7 @@ public final class Details extends BaseDialog {
             Piece before = displaySource.get(i);
             return before.orientation().inverse().then(directions.getOrDefault(before.id(), before.orientation()));
         });
+        display.drawBadge(0, 0, 1f);
     }
 
     void rePreview() {

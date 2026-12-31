@@ -3,6 +3,7 @@ package io.github.schematiclibrary.mod.browse;
 import arc.Core;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
+import arc.graphics.g2d.Fill;
 import arc.graphics.g2d.Lines;
 import arc.input.KeyCode;
 import arc.math.geom.Intersector;
@@ -434,17 +435,24 @@ final class CardGrid extends WidgetGroup {
             return selection == null && super.isOver();
         }
 
+        @Override protected void drawBackground(float x, float y) {
+            super.drawBackground(x, y);
+            if (image != null || imageSource == null) return;
+            loading = true;
+            // Fill just the thumbnail, before the title and any file warnings are drawn.
+            float left = x + preview.x, bottom = y + preview.y;
+            Draw.color(Pal.darkerGray, parentAlpha);
+            Fill.crect(left, bottom, preview.getWidth(), preview.getHeight());
+            Draw.color(Pal.lightishGray, parentAlpha);
+            float size = Scl.scl(26);
+            Draw.rect(Icon.refresh.getRegion(), left + preview.getWidth()/2, bottom + preview.getHeight()/2, size, size);
+            Draw.reset();
+        }
+
         @Override public void draw() {
             boolean checked = selection != null && selection.checked(entry);
             if (image != null) image.borderColor = checked ? Pal.accent : Pal.gray;
             super.draw();
-            if (image == null && imageSource != null) {
-                loading = true;
-                float size = width / 4;
-                Draw.color(Color.white, parentAlpha);
-                Draw.rect(Icon.refresh.getRegion(), x + width / 2, y + width / 2, size, size);
-                Draw.reset();
-            }
             boolean focused = navigating && CardGrid.this.hasKeyboard() && selected == index;
             if (focused || image == null && (checked || isOver())) {
                 Draw.color(focused && selection != null ? Color.white : Pal.accent, parentAlpha);

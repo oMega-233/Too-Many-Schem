@@ -328,7 +328,10 @@ final class ReviewCanvas extends Element {
             Draw.alpha(parentAlpha);
             Draw.rect(Draw.wrap(image), x0 + nativeCopy.width * scale / 2, y0 + nativeCopy.height * scale / 2,
                 (nativeCopy.width + 2) * scale, (nativeCopy.height + 2) * scale);
-            if (overlay != null) overlay.drawAt(x0, y0, scale, transformed::get, i -> side.transform());
+            if (overlay != null) {
+                overlay.drawAt(x0, y0, scale, transformed::get, i -> side.transform());
+                overlay.drawBadge(x, y, parentAlpha);
+            }
             boolean inspect = hovering && !dragged;
             inspection.draw(x0, y0, scale, inspect ? view.tileX(mouseX) : -1,
                 inspect ? view.tileY(mouseY) : -1, camera.showBridges);

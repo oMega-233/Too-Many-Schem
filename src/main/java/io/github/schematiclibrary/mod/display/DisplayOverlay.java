@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.CancellationException;
 import java.util.function.IntFunction;
+import mindustry.gen.Icon;
 import mindustry.ui.Fonts;
 import mindustry.graphics.Pal;
 
@@ -41,6 +42,8 @@ public final class DisplayOverlay extends Element {
     private DisplayPreview.Frame paused;
     private Set<Long> draftScreens;
     private String status = "";
+    enum Badge { NONE, RENDERING, UNAVAILABLE, GIF }
+    private Badge badge = Badge.NONE;
 
     public DisplayOverlay(SchematicInput input, Image base, boolean animate) {
         this(input == null ? null : input.schematic().orElse(null), base, animate, input, false);
@@ -72,6 +75,7 @@ public final class DisplayOverlay extends Element {
         float left = x + base.getImageX() + tile;
         float bottom = y + base.getImageY() + (base.getImageHeight() - source.height * tile) / 2f;
         drawAt(left, bottom, tile);
+        if (width > 0 && height > 0) drawBadge(x, y, parentAlpha);
     }
 
     public void drawAt(float left, float bottom, float tileSize) {
@@ -103,13 +107,19 @@ public final class DisplayOverlay extends Element {
         if (source == null || disposed) return;
         if (base == null || animate || freezeResult) customViews.add(this);
         var still = frozen ? last : request.poll(source, base == null || animate, freezeResult);
-        if (still == null) return;
+        if (still == null) {
+            badge = Badge.RENDERING;
+            return;
+        }
         if (base == null && last != still) status = description(still.preview());
         if (base == null || freezeResult) last = still;
         // Consume the one-shot result even while the game is preparing the base thumbnail.
         if (freezeResult) frozen = true;
         if (base != null && (base.getDrawable() == null || tileSize <= 0)) return;
-        if (still.frame() == null) return;
+        if (still.frame() == null) {
+            badge = still.preview().status() == DisplayPreview.Status.NO_DISPLAYS ? Badge.NONE : Badge.UNAVAILABLE;
+            return;
+        }
         if (!frozen && animate && still.preview().animated()) {
             if (playback == null) playback = new Playback(now);
             if (!playback.stopped) {
@@ -120,17 +130,44 @@ public final class DisplayOverlay extends Element {
         if (!frozen) paused = null;
         var frame = playback == null ? paused : playback.frame;
         var textures = frame != null || frozen ? local : still.textures();
-        if (base != null && !textures.admitCard(still.frame())) return;
+        if (base != null && !textures.admitCard(still.frame())) {
+            badge = Badge.RENDERING;
+            return;
+        }
+        badge = base != null && still.preview().animated() ? Badge.GIF : Badge.NONE;
         int savedColor = Draw.getColor().rgba8888();
         Draw.color(Color.white, base == null ? 1 : parentAlpha);
         textures.draw(frame == null ? still.frame() : frame, still.geometry(), source, left, bottom, tileSize, current, turns, draftScreens);
-        if (base != null && still.preview().animated())
-            Fonts.outline.draw("GIF", x + Scl.scl(8f), y + Scl.scl(24f), Pal.accent, 1f, false, Align.left);
         Draw.color(savedColor);
     }
 
+    Badge badge() {
+        return disposed || frozen && last == null ? Badge.NONE : badge;
+    }
+
+    /** Anchor the status to the viewport, independent of the schematic's pan and zoom. */
+    public void drawBadge(float left, float bottom, float alpha) {
+        var mark = badge();
+        if (mark == Badge.NONE) return;
+        int savedColor = Draw.getColor().rgba8888();
+        if (mark == Badge.UNAVAILABLE) {
+            Draw.color(Pal.lightishGray, alpha);
+            float size = Scl.scl(18);
+            Draw.rect(Icon.eyeOff.getRegion(), left + Scl.scl(17), bottom + Scl.scl(17), size, size);
+        } else {
+            String label = mark == Badge.GIF ? "GIF" : chinese() ? "绘图中…" : "Rendering…";
+            Draw.color(Pal.accent, alpha);
+            Fonts.outline.draw(label, left + Scl.scl(8), bottom + Scl.scl(24), Draw.getColor(), 1f, false, Align.left);
+        }
+        Draw.color(savedColor);
+    }
+
+    private static boolean chinese() {
+        return Core.bundle != null && Core.bundle.getLocale().getLanguage().equals("zh");
+    }
+
     private static String description(DisplayPreview preview) {
-        boolean zh = Core.bundle != null && Core.bundle.getLocale().getLanguage().equals("zh");
+        boolean zh = chinese();
         return switch (preview.status()) {
             case NO_DISPLAYS -> "";
             case STATIC -> zh ? "静态画面" : "Static image";
