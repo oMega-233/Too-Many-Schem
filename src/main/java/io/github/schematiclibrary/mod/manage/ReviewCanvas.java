@@ -277,7 +277,7 @@ final class ReviewCanvas extends Element {
     static Map<Transform.Point, Integer> centers(Side side) {
         var result = new HashMap<Transform.Point, Integer>();
         if (side.prepared() != null) {
-            for (var tile : side.prepared().variants().getFirst().buildings()) {
+            for (var tile : side.prepared().variants().get(0).buildings()) {
                 result.put(side.transform().applyHalf(tile.x2(), tile.y2()), tile.sourceIndex());
             }
         }

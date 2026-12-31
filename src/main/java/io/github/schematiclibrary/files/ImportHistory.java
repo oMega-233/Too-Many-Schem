@@ -15,6 +15,8 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.*;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Durable operation groups for imports, saves and batch moves. ArchiveService owns file moves. */
 public final class ImportHistory {
     private static final int SCHEMA = 1;
@@ -66,7 +68,7 @@ public final class ImportHistory {
             }
             for (SchematicInput input : replacements) {
                 archived.add(archiveOne(id, input, target.library(), mode, "Could not archive replaced schematic: "));
-                logFailure = tryLog(logFailure, "logArchive", archived.getLast().schematicName(),
+                logFailure = tryLog(logFailure, "logArchive", archived.get(archived.size() - 1).schematicName(),
                     input.source().orElseThrow().getFileName().toString());
             }
             record = record.withArchives(archived).withStatus(record.files().isEmpty() && archived.isEmpty()
@@ -188,7 +190,7 @@ public final class ImportHistory {
         try {
             for (SchematicInput input : batch) {
                 archived.add(move.move(id, input));
-                logFailure = tryLog(logFailure, rename ? "logRename" : "logArchive", archived.getLast().schematicName(),
+                logFailure = tryLog(logFailure, rename ? "logRename" : "logArchive", archived.get(archived.size() - 1).schematicName(),
                     input.source().orElseThrow().getFileName().toString());
             }
             record = record.withArchives(archived).withStatus(ArchiveStatus.APPLIED, null);
@@ -293,8 +295,8 @@ public final class ImportHistory {
 
         private PartialWrite(Exception failure, Record result, int plannedArchives) {
             super(safeMessage(failure), failure);
-            added = result.files().stream().filter(AddedFile::published).map(AddedFile::path).toList();
-            archived = result.archives().stream().map(ArchiveLink::schematicName).toList();
+            added = result.files().stream().filter(AddedFile::published).map(AddedFile::path).collect(immutableList());
+            archived = result.archives().stream().map(ArchiveLink::schematicName).collect(immutableList());
             plannedAdditions = result.addCount();
             this.plannedArchives = plannedArchives;
         }
@@ -497,7 +499,7 @@ public final class ImportHistory {
 
     private Record parse(Path path) throws IOException {
         try {
-            Record record = gson.fromJson(Files.readString(path, StandardCharsets.UTF_8), Record.class);
+            Record record = gson.fromJson(AtomicFiles.readUtf8(path), Record.class);
             if (record == null || record.version() != SCHEMA || record.operationId() == null
                     || !path.getFileName().toString().equals(record.operationId() + ".json")
                     || record.status() == null || record.files() == null || record.archives() == null

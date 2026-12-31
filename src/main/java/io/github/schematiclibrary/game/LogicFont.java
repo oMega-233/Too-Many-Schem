@@ -27,7 +27,7 @@ public final class LogicFont {
         for (String hex : metrics.getProperty("glyphs").split(",")) {
             String key = "glyph." + hex + ".";
             if (!Boolean.parseBoolean(metrics.getProperty(key + "visible"))) continue;
-            var image = Pixels.read(root + "glyphs/" + hex + ".png");
+            var image = Pixels.read(root + "glyphs/" + hex + ".rgba");
             glyphs.put((char)Integer.parseInt(hex, 16), new Glyph(image,
                 Integer.parseInt(metrics.getProperty(key + "xOffset")),
                 Integer.parseInt(metrics.getProperty(key + "yOffset"))));

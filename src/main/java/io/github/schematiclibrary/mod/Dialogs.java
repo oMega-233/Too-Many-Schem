@@ -48,7 +48,7 @@ public final class Dialogs {
     }
 
     static boolean clipped(Label label, CharSequence text) {
-        return !text.isEmpty() && (!label.textEquals(text) || label.getPrefWidth() > label.getWidth());
+        return text.length() != 0 && (!label.textEquals(text) || label.getPrefWidth() > label.getWidth());
     }
 
     /** Snapshot the clipboard on the UI thread. Closing the loading dialog cancels navigation. */
@@ -67,7 +67,7 @@ public final class Dialogs {
             pending.hide();
             if (input.structurallyReadable()) open.accept(input);
             else Vars.ui.showInfo(lib.t("Invalid schematic on clipboard", "剪贴板中的蓝图无效") + "\n" +
-                input.issues().getFirst().detail().replace("[", "[["));
+                input.issues().get(0).detail().replace("[", "[["));
         }, error -> {
             if (pending.isShown()) {
                 pending.hide();

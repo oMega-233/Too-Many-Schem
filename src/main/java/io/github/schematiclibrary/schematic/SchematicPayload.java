@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.EOFException;
 import java.util.LinkedHashMap;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
@@ -16,14 +17,20 @@ public final class SchematicPayload {
 
     public static void copyBody(byte[] raw, OutputStream target) throws IOException {
         try (var data = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(raw, 5, raw.length - 5)))) {
-            data.skipNBytes(4); // dimensions
+            data.readInt(); // dimensions
             int tagCount = data.readUnsignedByte();
             for (int i = 0; i < tagCount; i++) {
-                data.skipNBytes(data.readUnsignedShort());
-                data.skipNBytes(data.readUnsignedShort());
+                skipField(data);
+                skipField(data);
             }
-            data.transferTo(target);
+            byte[] buffer = new byte[8192];
+            for (int n; (n = data.read(buffer)) != -1;) target.write(buffer, 0, n);
         }
+    }
+
+    private static void skipField(DataInputStream data) throws IOException {
+        int size = data.readUnsignedShort();
+        if (data.skipBytes(size) != size) throw new EOFException();
     }
 
     public static byte[] withLabels(SchematicInput input, String labels) throws IOException {

@@ -130,7 +130,7 @@ final class BlockPicker extends Table {
 
     private void removeFilter(String key) {
         query.blocks.remove(key);
-        pinned = query.blocks.isEmpty() ? null : query.blocks.lastEntry().getKey();
+        pinned = query.lastBlock();
         changed.run();
     }
 
@@ -248,7 +248,7 @@ final class BlockPicker extends Table {
     }
 
     void refresh(List<BrowseEntry> matches) {
-        if (!query.blocks.containsKey(pinned)) pinned = query.blocks.isEmpty() ? null : query.blocks.lastEntry().getKey();
+        if (!query.blocks.containsKey(pinned)) pinned = query.lastBlock();
         options = new BrowseQuery.Palette(rows, matches);
         rebuildPalette(false);
     }

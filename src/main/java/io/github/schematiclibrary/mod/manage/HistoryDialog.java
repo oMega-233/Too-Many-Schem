@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -55,7 +56,7 @@ final class HistoryDialog extends BaseDialog {
         if (item == null) return lib.t("No operation to undo", "没有可撤销的操作");
         String title = title(lib, item, displayName(item, item.schematicName()));
         if (!full) return clock.format(Instant.parse(item.timestamp()).atZone(zone)) + "  " + title;
-        String path = item.paths().isEmpty() ? "" : "\n" + literal(item.paths().getFirst());
+        String path = item.paths().isEmpty() ? "" : "\n" + literal(item.paths().get(0));
         return lib.t("Undo ", "撤销") + label(lib, item.kind()) + "  " + time(item.timestamp()) + "\n" + title + path;
     }
 
@@ -98,7 +99,7 @@ final class HistoryDialog extends BaseDialog {
     private static String name(Item item) {
         String name = item.schematicName();
         if (name == null && item.archived() != null) {
-            Path file = item.status() == ArchiveStatus.UNDONE ? item.paths().getLast() : item.archived();
+            Path file = item.status() == ArchiveStatus.UNDONE ? item.paths().get(item.paths().size() - 1) : item.archived();
             if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
                 name = SchematicInput.read(file).schematic().map(s -> s.tags.get("name")).orElse(null);
             }
@@ -109,7 +110,7 @@ final class HistoryDialog extends BaseDialog {
     private static String displayName(Item item, String name) {
         if (name == null || name.isBlank()) {
             if (item.paths().isEmpty()) return "";
-            String leaf = item.paths().getFirst().getFileName().toString();
+            String leaf = item.paths().get(0).getFileName().toString();
             name = leaf.replaceFirst("(?i)\\.(msch|txt)$", "");
         }
         return name.replace('\n', ' ').replace('\r', ' ');
@@ -143,7 +144,8 @@ final class HistoryDialog extends BaseDialog {
                 content.add(log ? lib.t("No operations recorded", "暂无操作日志")
                     : lib.t("No recovery records", "暂无恢复记录")).pad(16);
             } else if (log) {
-                for (var entry : snapshot.events.reversed()) {
+                for (int i = snapshot.events.size() - 1; i >= 0; i--) {
+                    var entry = snapshot.events.get(i);
                     content.add("[accent]" + time(entry.timestamp()) + "[]  " + describe(entry))
                         .wrap().growX().left().pad(6f).row();
                 }
@@ -267,7 +269,7 @@ final class HistoryDialog extends BaseDialog {
                 return;
             }
             Consumer<Map<Path, Path>> submit = destinations -> lib.write(store -> {
-                if (selected != null) return store.restoreArchive(selected.id(), destinations.get(selected.paths().getFirst()));
+                if (selected != null) return store.restoreArchive(selected.id(), destinations.get(selected.paths().get(0)));
                 return store.undoTo(restore.item().id(), destinations);
             }, done, failure);
             if (restore.conflicts().isEmpty()) submit.accept(Map.of());
@@ -313,7 +315,7 @@ final class HistoryDialog extends BaseDialog {
         });
         dialog.hidden(() -> { if (!accepted[0]) stopped.run(); });
         dialog.show();
-        TextField file = rows.getFirst().file;
+        TextField file = rows.get(0).file;
         Core.scene.setKeyboardFocus(file);
         file.selectAll();
     }
@@ -343,7 +345,7 @@ final class HistoryDialog extends BaseDialog {
                 try {
                     if (changeFolder && folder.equals(original.getParent())) return false;
                     if (value.isBlank() || value.equals(".") || value.equals("..")) return false;
-                    Path name = Path.of(value);
+                    Path name = Paths.get(value);
                     return name.getRoot() == null && name.getNameCount() == 1 && !folder.resolve(name).equals(original);
                 } catch (InvalidPathException invalid) { return false; }
             });

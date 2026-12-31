@@ -11,15 +11,16 @@ import io.github.schematiclibrary.schematic.SchematicInput;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/** Runs against the release JAR with only the game API and the modules present in Steam. */
+/** Runs against packaged classes with the game API, on the desktop VM or dexed for ART. */
 public final class PackagedRuntimeProbe {
     public static void main(String[] args) throws Exception {
-        System.out.println("Java " + Runtime.version() + " / " + System.getProperty("os.name"));
+        System.out.println("Java " + System.getProperty("java.vm.version") + " / " + System.getProperty("os.name"));
         System.out.println(LibraryMod.class.getResource("/mod.hjson"));
         BlockCatalog.loadDefault().require("logic-display");
         byte[] first = document("显示屏");
@@ -27,12 +28,12 @@ public final class PackagedRuntimeProbe {
         var preview = LogicDisplayPreview.evaluate(MschSchematic.read(first));
         require(preview.status() == DisplayPreview.Status.STATIC && preview.renderScreens().size() == 1,
             "catalog, icon, font and static display");
-        var work = Files.createTempDirectory(Path.of(args[0]), "schematic-runtime-");
+        var work = Files.createTempDirectory(Paths.get(args[0]), "schematic-runtime-");
         try {
             var game = Files.createDirectory(work.resolve("schematics"));
             var data = work.resolve("schematic-library");
             var store = new LibraryFilesStore(data, game);
-            Path source = store.save(SchematicInput.read(first, null), game, "逻辑预览").changed().getFirst();
+            Path source = store.save(SchematicInput.read(first, null), game, "逻辑预览").changed().get(0);
             store.edit(SchematicInput.read(source), second);
             require(Arrays.equals(Files.readAllBytes(source), second), "atomic replacement");
             store = new LibraryFilesStore(data, game);
@@ -72,7 +73,7 @@ public final class PackagedRuntimeProbe {
             }
         } finally {
             try (var tree = Files.walk(work)) {
-                for (Path path : tree.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+                for (Path path : tree.sorted(Comparator.reverseOrder()).collect(java.util.stream.Collectors.toList())) Files.delete(path);
             }
         }
     }

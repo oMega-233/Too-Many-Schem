@@ -7,6 +7,7 @@ import static io.github.schematiclibrary.mod.edit.NativeLayout.block;
 
 import java.util.*;
 import java.util.function.Predicate;
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
 
 /** The editor's counterpart of Block.lastConfig, scoped to one window and its MSCH bindings. */
 final class PlacementConfigs {
@@ -35,14 +36,14 @@ final class PlacementConfigs {
         if (sample != null && stroke.stream().anyMatch(fresh)) {
             Piece value;
             if (Objects.equals(tags.get("contentMap"), sample.tags().get("contentMap"))) {
-                value = sample.pieces().getFirst();
+                value = sample.pieces().get(0);
             } else {
                 // Undo can remove a name binding or make its old numeric ID denote another item.
                 var bindings = new ContentBindings(draft.state(), NativeLayout::name);
-                value = bindings.importPieces(sample).getFirst();
+                value = bindings.importPieces(sample).get(0);
                 tags = bindings.tags();
             }
-            stroke = stroke.stream().map(p -> fresh.test(p) ? p.withConfig(value.type(), value.config()) : p).toList();
+            stroke = stroke.stream().map(p -> fresh.test(p) ? p.withConfig(value.type(), value.config()) : p).collect(immutableList());
         }
 
         // playerPlaced/placed run after line replacement, even when blockreplace is off.

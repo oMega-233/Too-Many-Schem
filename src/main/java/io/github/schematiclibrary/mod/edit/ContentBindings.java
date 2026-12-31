@@ -14,6 +14,8 @@ import java.util.*;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Content IDs belong to a file. A newly introduced mapping must also cover existing references. */
 public final class ContentBindings {
     private final Map<String, String> tags;
@@ -117,7 +119,7 @@ public final class ContentBindings {
     List<Piece> importPieces(SchematicDraft.State source) {
         ContentBindings from = new ContentBindings(source, installed);
         return source.pieces().stream().map(p -> p.withConfig(p.type(), remap(p.config(),
-            ref -> bind(ref.type, from.name(ref), ref.id)))).toList();
+            ref -> bind(ref.type, from.name(ref), ref.id)))).collect(immutableList());
     }
 
     private static Object remap(Object value, Function<ContentRef, ContentRef> bind) {

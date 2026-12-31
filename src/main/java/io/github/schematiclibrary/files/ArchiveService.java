@@ -18,10 +18,11 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+
+import static io.github.schematiclibrary.RuntimeSupport.hex;
 
 /** Moves library schematics without replacing files and keeps one JSON history file per operation. */
 public final class ArchiveService {
@@ -416,7 +417,7 @@ public final class ArchiveService {
 
     private ArchiveRecord parseRecord(Path path) throws IOException {
         try {
-            ArchiveRecord record = gson.fromJson(Files.readString(path, StandardCharsets.UTF_8), ArchiveRecord.class);
+            ArchiveRecord record = gson.fromJson(AtomicFiles.readUtf8(path), ArchiveRecord.class);
             String filename = path.getFileName().toString();
             if (record == null || !filename.equals(record.operationId() + ".json")
                     || record.schemaVersion() != SCHEMA_VERSION || record.mode() == null || record.status() == null
@@ -474,7 +475,7 @@ public final class ArchiveService {
                 if (read > 0) digest.update(buffer, 0, read);
             }
         }
-        return HexFormat.of().formatHex(digest.digest());
+        return hex(digest.digest());
     }
 
     private static boolean matches(Path path, String expectedDigest) throws IOException {

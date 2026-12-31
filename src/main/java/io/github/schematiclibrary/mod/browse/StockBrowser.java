@@ -10,6 +10,7 @@ final class StockBrowser {
     private StockBrowser() {}
 
     static void install(SchematicsDialog dialog, Runnable shell) {
+        if (mindustry.Vars.mobile) return; // ART has no JVM nest host. Use the ordinary mount.
         var listeners = dialog.getListeners();
         for (int i = 0; i < listeners.size; i++) {
             var listener = listeners.get(i);
@@ -34,8 +35,9 @@ final class StockBrowser {
         try {
             type.getDeclaredMethod("shown");
             for (var field : type.getDeclaredFields()) {
-                if (field.getType() != Runnable.class || !field.trySetAccessible()) continue;
-                return field.get(listener).getClass().getNestHost() == SchematicsDialog.class;
+                if (field.getType() != Runnable.class) continue;
+                field.setAccessible(true);
+                return Class.class.getMethod("getNestHost").invoke(field.get(listener).getClass()) == SchematicsDialog.class;
             }
         } catch (ReflectiveOperationException | SecurityException ignored) {
             // Hidden and unrelated visibility listeners do not define shown().

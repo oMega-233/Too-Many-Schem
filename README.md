@@ -15,8 +15,8 @@ By **oMega**
 
 Download **too-many-schem.jar** from the [releases page](https://github.com/oMega-233/Too-Many-Schem/releases).
 In Mindustry, open **Mods → Import Mod → Import File**, select the JAR and restart the game.
-The mod runs on the desktop client only. Servers and other players do not need to install it.
-Android and iOS are unsupported.
+The 1.0 release runs on the desktop client only. Servers and other players do not need to install it.
+Android is experimental in source builds. iOS is unsupported.
 
 ## Find a schematic
 
@@ -71,6 +71,12 @@ or `gradlew.bat build` on Windows. The installable file is
 The build verifies the official [160.9 API download](https://github.com/Anuken/Mindustry/releases/tag/v160.9)
 and runs unit tests and a packaged-JAR smoke test. The game is never bundled.
 To supply a local game JAR, run `./gradlew build -PgameJar=/path/to/desktop.jar`.
+
+For the **Android 8+ preview**, install SDK platform 26 and set `ANDROID_HOME`, or pass
+`-PandroidJar=/path/to/platforms/android-26/android.jar`. Run `./gradlew build androidMod`.
+The extra `build/libs/too-many-schem-dexed.jar` contains both desktop classes and DEX.
+The build checks DEX references against API 26. On mobile, **Schematics → Merge libraries**
+reads an incoming ZIP and targets the current game library. Touch controls are incomplete.
 
 Issues and pull requests are welcome in English or Chinese. Please include a small
 reproduction and avoid sharing private schematics, local paths or unedited logs.

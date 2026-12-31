@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.*;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Confined to the disk queue. Unchanged revisions keep their IDs and cached derived data. */
 final class FileIndex {
     record Snapshot(Map<Path, SchematicInput> files, List<SchematicInput> ordered) {
@@ -37,7 +39,7 @@ final class FileIndex {
         List<Path> paths = LibraryFiles.discover(root, () -> true, (path, attrs) ->
             found.put(path, new Stamp(attrs.size(), attrs.lastModifiedTime())));
         files.keySet().retainAll(found.keySet());
-        var changed = reopen ? paths.stream().filter(path -> !found.get(path).equals(stamps.get(path))).toList() : paths;
+        var changed = reopen ? paths.stream().filter(path -> !found.get(path).equals(stamps.get(path))).collect(immutableList()) : paths;
         var loaded = work.map(changed.size(), () -> false, n -> {}, i -> read(changed.get(i)));
         for (int i = 0; i < changed.size(); i++) files.put(changed.get(i), loaded.get(i));
         stamps = found;
@@ -52,7 +54,7 @@ final class FileIndex {
             if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) files.put(path, read(path));
             else files.remove(path);
         }
-        return snapshot(files.keySet().stream().sorted(LibraryFiles.order(root)).toList());
+        return snapshot(files.keySet().stream().sorted(LibraryFiles.order(root)).collect(immutableList()));
     }
 
     private SchematicInput read(Path path) {
@@ -62,6 +64,6 @@ final class FileIndex {
     }
 
     private Snapshot snapshot(List<Path> paths) {
-        return new Snapshot(Map.copyOf(files), paths.stream().map(files::get).toList());
+        return new Snapshot(Map.copyOf(files), paths.stream().map(files::get).collect(immutableList()));
     }
 }

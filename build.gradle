@@ -47,7 +47,34 @@ dependencies {
 }
 test { useJUnitPlatform() }
 
+// These assets are immutable. Decode them once in the build JVM. The JAR compresses
+// the resulting RGBA bytes and ART never needs a PNG inflater per glyph or icon.
+def rasters = tasks.register('compileRasters') {
+    def images = fileTree('src/main/resources') { include 'mindustry/**/*.png' }
+    def output = layout.buildDirectory.dir('rasters')
+    inputs.files(images).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(output)
+    doLast {
+        def root = output.get().asFile
+        root.deleteDir()
+        images.visit { entry ->
+            if (entry.directory) return
+            def image = javax.imageio.ImageIO.read(entry.file)
+            int w = image.width, h = image.height
+            int[] pixels = image.getRGB(0, 0, w, h, null, 0, w)
+            for (int i = 0; i < pixels.length; i++) pixels[i] = Integer.rotateLeft(pixels[i], 8)
+            def bytes = java.nio.ByteBuffer.allocate(8 + pixels.length * 4)
+            bytes.putInt(w).putInt(h).asIntBuffer().put(pixels)
+            def target = new File(root, entry.path.replaceFirst('[.]png$', '.rgba'))
+            target.parentFile.mkdirs()
+            target.bytes = bytes.array()
+        }
+    }
+}
+
 processResources {
+    exclude 'mindustry/**/*.png'
+    from rasters
     from('mod.hjson')
     from('licenses') { into 'licenses' }
     from('LICENSE', 'THIRD_PARTY.md')
@@ -114,3 +141,6 @@ tasks.register('smokeTest', JavaExec) {
     args System.getProperty('java.io.tmpdir')
 }
 check.dependsOn smokeTest
+
+// The mobile preview uses the same relocated bytecode and resources as the desktop release.
+apply from: 'gradle/android.gradle'

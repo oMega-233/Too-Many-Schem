@@ -9,6 +9,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
+import static io.github.schematiclibrary.RuntimeSupport.threads;
+
 /** Independent per-file or per-group work. Only the coordinator publishes results in input order. */
 public final class OrderedWork implements AutoCloseable {
     public static final OrderedWork SERIAL = new OrderedWork(1);
@@ -21,7 +23,7 @@ public final class OrderedWork implements AutoCloseable {
             pool = null;
         } else {
             pool = new ThreadPoolExecutor(lanes, lanes, 15, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
-                Thread.ofPlatform().daemon(true).priority(Thread.MIN_PRIORITY).name("schematic-compare-", 1).factory());
+                threads("schematic-compare", Thread.MIN_PRIORITY));
             pool.allowCoreThreadTimeOut(true);
         }
     }

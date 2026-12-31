@@ -35,6 +35,6 @@ final class HiddenFilters {
     }
 
     private void save() {
-        Core.settings.putJson(key, names.toArray(String[]::new));
+        Core.settings.putJson(key, names.toArray(new String[0]));
     }
 }

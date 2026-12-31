@@ -22,6 +22,8 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.zip.DeflaterOutputStream;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Interprets saved schematic data once, then produces the eight rule-specific comparison views. */
 public final class ProjectionBuilder {
     private final MschSchematic schematic;
@@ -72,7 +74,7 @@ public final class ProjectionBuilder {
         SchematicInput assessed = input.assessLegacyConfigs(catalog);
         if (!assessed.semanticallyComparable()) {
             return new Result(null, Status.UNSUPPORTED, assessed.issues().stream()
-                .map(issue -> new Issue(issue.code(), issue.detail())).toList());
+                .map(issue -> new Issue(issue.code(), issue.detail())).collect(immutableList()));
         }
         return new ProjectionBuilder(assessed.schematic().orElseThrow(), catalog, rules,
             assessed.formatVersion() == 0, merge).build(assessed.id());
@@ -350,7 +352,7 @@ public final class ProjectionBuilder {
         try (var stream = new DeflaterOutputStream(compact)) {
             stream.write(code.getBytes(StandardCharsets.UTF_8));
         }
-        return "logic-z:" + compact.size() + "#" + compact.toString(StandardCharsets.ISO_8859_1);
+        return "logic-z:" + compact.size() + "#" + new String(compact.toByteArray(), StandardCharsets.ISO_8859_1);
     }
 
     private record SourceBuilding(int index, MschSchematic.Tile tile, Block block, Config config) {}

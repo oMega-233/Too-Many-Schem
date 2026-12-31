@@ -104,7 +104,7 @@ public final class BridgeArcs {
             while (!pending.isEmpty()) {
                 var n = pending.removeFirst();
                 if (!chain.add(n)) continue;
-                if (n.incoming.size() == 1) pending.add(n.incoming.getFirst());
+                if (n.incoming.size() == 1) pending.add(n.incoming.get(0));
                 if (n.next.next != null && n.next.incoming.size() == 1) pending.add(n.next);
             }
             var points = new HashSet<Integer>();

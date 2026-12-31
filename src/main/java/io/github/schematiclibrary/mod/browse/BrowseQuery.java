@@ -81,6 +81,12 @@ final class BrowseQuery {
         name = nameKey(text);
     }
 
+    String lastBlock() {
+        String last = null;
+        for (String key : blocks.keySet()) last = key;
+        return last;
+    }
+
     boolean searching() { return !text.isEmpty(); }
 
     void clear() {

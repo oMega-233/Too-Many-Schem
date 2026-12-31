@@ -10,6 +10,8 @@ import java.util.function.Function;
 import mindustry.game.Schematic;
 import mindustry.world.Block;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Per-view revisions. Removing an addition changes membership without losing its index on undo. */
 final class BrowseIndex {
     final BrowseQuery query = new BrowseQuery();
@@ -65,6 +67,6 @@ final class BrowseIndex {
     }
 
     List<BrowseEntry> matches() {
-        return rows.stream().filter(query::matches).toList();
+        return rows.stream().filter(query::matches).collect(immutableList());
     }
 }

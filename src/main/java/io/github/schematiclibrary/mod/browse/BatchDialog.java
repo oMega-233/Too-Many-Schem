@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Set;
 
 import static io.github.schematiclibrary.mod.browse.BatchProgress.Phase.*;
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
 
 /** Configuration owns a fixed selection. Returning from preview keeps the draft intact. */
 final class BatchDialog extends BaseDialog {
@@ -51,20 +52,20 @@ final class BatchDialog extends BaseDialog {
             () -> files.isEmpty() || action == BatchAction.ERASE && blocks.blocks.isEmpty(), this::prepare);
 
         var local = selected.stream().filter(row -> row.input != null && row.input.structurallyReadable()
-            && (action == BatchAction.RENAME || lib.writable(row.input)) && (action != BatchAction.TAGS || row.validLabels)).toList();
+            && (action == BatchAction.RENAME || lib.writable(row.input)) && (action != BatchAction.TAGS || row.validLabels)).collect(immutableList());
         skipped = total - local.size();
         // Rotation settings do not depend on the permission scan. Non-storage rows are no-ops.
         var candidates = action == BatchAction.ROTATE ? local.stream()
-            .filter(row -> StorageRotation.hasStorage(row.counts().keySet(), lib.catalog())).toList() : local;
+            .filter(row -> StorageRotation.hasStorage(row.counts().keySet(), lib.catalog())).collect(immutableList()) : local;
         if (action == BatchAction.ROTATE && !candidates.isEmpty()) configure(candidates, rows);
-        var paths = candidates.stream().map(row -> row.input.source().orElseThrow()).toList();
+        var paths = candidates.stream().map(row -> row.input.source().orElseThrow()).collect(immutableList());
         progress.show(CHECK, 0, paths.size());
         lib.read(store -> store.writableEditTargets(paths, lib.work(), () -> closed,
             n -> progress.show(CHECK, n, paths.size())), writable -> {
             if (closed) return;
             progress.clear();
-            var targets = candidates.stream().filter(row -> writable.contains(row.input.source().orElseThrow())).toList();
-            files = targets.stream().map(row -> row.input).toList();
+            var targets = candidates.stream().filter(row -> writable.contains(row.input.source().orElseThrow())).collect(immutableList());
+            files = targets.stream().map(row -> row.input).collect(immutableList());
             skipped += candidates.size() - files.size();
             if (action == BatchAction.ROTATE && candidates.isEmpty() && !local.isEmpty()) {
                 cont.add(lib.t("No storage blocks in selection", "选中的蓝图中没有储存方块")).pad(8).row();

@@ -22,6 +22,7 @@ import mindustry.Vars;
 import mindustry.gen.Icon;
 import mindustry.graphics.Pal;
 import mindustry.ui.Bar;
+import mindustry.ui.FileChooser;
 import mindustry.ui.Styles;
 import mindustry.ui.dialogs.BaseDialog;
 
@@ -32,6 +33,7 @@ import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
 import static io.github.schematiclibrary.mod.manage.Management.literal;
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
 
 /** One dialog owns its roots, cancellation token, comparison report and any uncommitted choices. */
 final class ReviewDialog extends BaseDialog {
@@ -52,6 +54,7 @@ final class ReviewDialog extends BaseDialog {
     private final Table rules = new Table(), limit = new Table();
     private boolean targetChanged;
     private Source target, incoming;
+    private IncomingZip archive;
     private Profile profile = Profile.load();
     private Report report;
     private Job job;
@@ -140,6 +143,7 @@ final class ReviewDialog extends BaseDialog {
             cancel();
             job = null;
             panel.dispose();
+            releaseArchive();
             closed.accept(targetChanged);
         });
     }
@@ -197,7 +201,7 @@ final class ReviewDialog extends BaseDialog {
     }
 
     private boolean rulesLocked() {
-        return mode == Mode.MERGE_CLIPBOARD || writing;
+        return mode == Mode.MERGE_CLIPBOARD || writing || unpacking();
     }
 
     private void changeProfile(Profile next) {
@@ -210,6 +214,16 @@ final class ReviewDialog extends BaseDialog {
 
     private void folder(Table row, boolean original) {
         String name = original ? lib.t("Target", "目标库") : lib.t("Incoming", "传入库");
+        if (Vars.mobile) {
+            if (original) row.add(lib.t("Game library", "游戏蓝图库"));
+            else {
+                row.button("ZIP", Icon.folder, 20f, this::chooseZip).height(38).width(136)
+                    .name("choose-zip").disabled(b -> locked() || job != null);
+                row.label(() -> archive == null ? lib.t("Choose ZIP", "选择 ZIP") : literal(archive.root.getFileName()))
+                    .minWidth(0).growX().ellipsis(true).padLeft(10f);
+            }
+            return;
+        }
         if (mode != Mode.MERGE_CLIPBOARD) {
             row.button(name, Icon.folder, 20f, () -> changeFolder(original)).height(38)
                 .width(136).disabled(b -> locked());
@@ -219,6 +233,10 @@ final class ReviewDialog extends BaseDialog {
     }
 
     private void changeFolder(boolean original) {
+        if (Vars.mobile) {
+            if (!original) chooseZip();
+            return;
+        }
         Path initial = original ? target.root() : incoming == null ? target.root().getParent() : incoming.root();
         new FolderDialog(lib, original ? lib.t("Target library", "目标蓝图库") : lib.t("Incoming library", "传入蓝图库"),
             initial == null ? target.root() : initial, directory -> {
@@ -231,8 +249,40 @@ final class ReviewDialog extends BaseDialog {
             }).show();
     }
 
-    private boolean locked() { return writing || merge != null && merge.dirty(); }
-    private boolean canWrite() { return !writing && mode.canWrite(report); }
+    private void chooseZip() {
+        FileChooser.open("zip").submit(file -> {
+            if (!isShown() || locked() || job != null) return;
+            Job request = job = new Job();
+            request.start(ReviewSession.Stage.UNPACKING, 0);
+            var cache = Management.zipCache();
+            lib.read(store -> IncomingZip.open(cache, file.name(), file.read(), request), next -> {
+                if (!isShown() || request.cancelled) {
+                    discard(next);
+                    failed(request, new CancellationException());
+                    return;
+                }
+                releaseArchive();
+                archive = next;
+                incoming = new Source(next.root);
+                panel.results.reset();
+                job = null;
+                compare();
+            }, error -> failed(request, error));
+        });
+    }
+
+    private void releaseArchive() {
+        if (archive != null) discard(archive);
+        archive = null;
+    }
+
+    private void discard(IncomingZip files) {
+        lib.read(store -> { files.close(); return null; }, ignored -> {}, arc.util.Log::err);
+    }
+
+    private boolean unpacking() { return job != null && job.progress.stage() == ReviewSession.Stage.UNPACKING; }
+    private boolean locked() { return writing || unpacking() || merge != null && merge.dirty(); }
+    private boolean canWrite() { return !writing && !unpacking() && mode.canWrite(report); }
 
     private void paste() {
         if (!writing && job == null) paste(lib, target, mode.pasteMode(), this::returned);
@@ -335,6 +385,7 @@ final class ReviewDialog extends BaseDialog {
         if (job == null) return "";
         if (job.cancelled) return lib.t("Cancelling…", "正在取消…");
         return switch (job.progress.stage()) {
+            case UNPACKING -> lib.t("Reading ZIP…", "读取 ZIP…");
             case SCANNING -> lib.t("Scanning files…", "扫描文件…");
             case READING -> lib.t("Reading schematics", "读取蓝图");
             case IDENTITY -> lib.t("Checking identical files", "核对相同蓝图");
@@ -443,7 +494,7 @@ final class ReviewDialog extends BaseDialog {
             // Retain immutable revisions and their projections when archiving from external folders.
             var removed = Set.copyOf(files);
             target = root.equals(lib.root()) ? Management.current(lib)
-                : new Source(root, target.files().stream().filter(file -> !removed.contains(file)).toList());
+                : new Source(root, target.files().stream().filter(file -> !removed.contains(file)).collect(immutableList()));
             compare();
             Vars.ui.showInfoFade(lib.t("Archived. Ctrl+Z to undo.", "已归档，按 Ctrl+Z 撤销。"));
         });

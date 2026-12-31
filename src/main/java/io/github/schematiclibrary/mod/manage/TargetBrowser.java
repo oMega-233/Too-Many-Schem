@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Browse all target files, including singletons, without redirecting the stock library. */
 final class TargetBrowser extends BaseDialog {
     private final Library lib;
@@ -70,7 +72,7 @@ final class TargetBrowser extends BaseDialog {
         busy = true;
         var mode = lib.archiveMode();
         lib.write(store -> store.archive(List.of(file), source.root(), mode), () -> {
-            replace(new Source(source.root(), source.files().stream().filter(f -> f != file).toList()));
+            replace(new Source(source.root(), source.files().stream().filter(f -> f != file).collect(immutableList())));
             Vars.ui.showInfoFade(lib.t("Archived", "已归档"));
         }, this::failure);
     }

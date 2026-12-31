@@ -142,9 +142,11 @@ public final class DisplayStills {
             bytes += size - sizes.getOrDefault(file, 0L);
             sizes.put(file, size);
             while (bytes > maxBytes || sizes.size() > maxEntries) {
-                var oldest = sizes.firstEntry();
+                var entries = sizes.entrySet().iterator();
+                var oldest = entries.next();
                 Files.deleteIfExists(oldest.getKey());
-                bytes -= sizes.pollFirstEntry().getValue();
+                bytes -= oldest.getValue();
+                entries.remove();
             }
         }
     }

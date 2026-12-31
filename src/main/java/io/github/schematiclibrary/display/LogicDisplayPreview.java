@@ -20,6 +20,8 @@ import java.util.Random;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Bounded, world-free execution of deterministic drawing programs. Never executes world actions. */
 public final class LogicDisplayPreview {
     public record Limits(int instructions, int drawCommands, int displayPixels) {
@@ -162,21 +164,21 @@ public final class LogicDisplayPreview {
         // Preserve the pure, deterministic three-cycle proof before considering startup execution.
         List<Flush> first = cycle(machines);
         boolean canSweep = machines.size() == 1 && displays.screens().size() > 1
-            && machines.getFirst().links.stream().filter(DisplayRef.class::isInstance).distinct().limit(2).count() == 2;
+            && machines.get(0).links.stream().filter(DisplayRef.class::isInstance).distinct().limit(2).count() == 2;
         if (first.isEmpty() && !canSweep) throw unconfirmed("No linked display flush was observed");
         List<Flush> second = cycle(machines);
-        List<MachineState> before = machines.stream().map(Machine::state).toList();
+        List<MachineState> before = machines.stream().map(Machine::state).collect(immutableList());
         List<Flush> third = cycle(machines);
-        if (!first.isEmpty() && second.equals(third) && before.equals(machines.stream().map(Machine::state).toList())) {
+        if (!first.isEmpty() && second.equals(third) && before.equals(machines.stream().map(Machine::state).collect(immutableList()))) {
             verifySharedWriters(first, second, third);
             // A one-time setup can paint one screen before handing off to the main loop.
             if (canSweep && !first.equals(second)) {
                 var painted = first.stream().map(Flush::target).collect(Collectors.toSet());
                 if (second.stream().anyMatch(event -> !painted.contains(event.target())))
-                    first = Stream.concat(first.stream(), second.stream()).toList();
+                    first = Stream.concat(first.stream(), second.stream()).collect(immutableList());
             }
         } else if (canSweep) {
-            var sweep = displaySweep(machines.getFirst(), before.getFirst(), first, second, third);
+            var sweep = displaySweep(machines.get(0), before.get(0), first, second, third);
             first = sweep.initial();
             second = third = sweep.repeat();
         } else {
@@ -221,11 +223,11 @@ public final class LogicDisplayPreview {
         // but paint a translucent screen only once when constructing the returned still.
         int setup = 2;
         while (setup > 0 && passes.get(setup - 1).equals(passes.get(setup - 1 + period))) setup--;
-        var repeat = passes.subList(setup, setup + period).stream().flatMap(List::stream).toList();
+        var repeat = passes.subList(setup, setup + period).stream().flatMap(List::stream).collect(immutableList());
         if (repeat.stream().map(Flush::target).distinct().limit(2).count() < 2)
             throw unconfirmed("No repeating multi-display sweep");
         var initial = setup == 0 ? repeat :
-            passes.subList(0, setup + period).stream().flatMap(List::stream).toList();
+            passes.subList(0, setup + period).stream().flatMap(List::stream).collect(immutableList());
         return new Sweep(initial, repeat);
     }
 
@@ -233,7 +235,7 @@ public final class LogicDisplayPreview {
                                                    List<LoadedProcessor> processors, Budget budget, List<String> notes) {
         Startup startup = new Startup(schematic, displays, budget, processors);
         DisplayPreview initial = startup.firstFrame(notes);
-        int startTick = (int)initial.frames().getFirst().tick() + 1;
+        int startTick = (int)initial.frames().get(0).tick() + 1;
         // The thumbnail stops each writer at its first pass, possibly mid-tick. A probe
         // must compare complete playback ticks, never an intermediate thumbnail state.
         budget.reset();
@@ -365,8 +367,8 @@ public final class LogicDisplayPreview {
         final String mlog;
         DrawOp(String mlog) { this.mlog = mlog; }
 
-        private static final Map<String, DrawOp> BY_NAME = Arrays.stream(values()).filter(op -> op.mlog != null)
-            .collect(Collectors.toUnmodifiableMap(op -> op.mlog, op -> op));
+        private static final Map<String, DrawOp> BY_NAME = Map.copyOf(Arrays.stream(values())
+            .filter(op -> op.mlog != null).collect(Collectors.toMap(op -> op.mlog, op -> op)));
 
         static DrawOp parse(String name) {
             var op = BY_NAME.get(name);
@@ -428,7 +430,7 @@ public final class LogicDisplayPreview {
         }
 
         DisplayPreview firstFrame(List<String> notes) {
-            List<Machine> writers = machines.stream().filter(machine -> machine.drawing).toList();
+            List<Machine> writers = machines.stream().filter(machine -> machine.drawing).collect(immutableList());
             if (writers.isEmpty()) throw unconfirmed("No processor can flush drawing commands to a linked display");
             for (int tick = 0; tick < MAX_STARTUP_TICKS; tick++) {
                 // Waiting processors may advance thousands of ticks without spending instructions.
@@ -444,7 +446,7 @@ public final class LogicDisplayPreview {
                     break;
                 }
                 if (settled) {
-                    List<Machine> enabledWriters = writers.stream().filter(machine -> machine.enabled).toList();
+                    List<Machine> enabledWriters = writers.stream().filter(machine -> machine.enabled).collect(immutableList());
                     if (enabledWriters.stream().anyMatch(machine -> !machine.displayFlushed))
                         throw unconfirmed("A drawing processor ended its first pass without flushing to a linked display");
                     if (flushRevision == 0) throw unconfirmed("No linked display flush was observed");
@@ -566,7 +568,7 @@ public final class LogicDisplayPreview {
             Map<String, Object> links = processor.links();
             MschSchematic.Tile tile = processor.tile();
             this.program = processor.program();
-            this.links = links.values().stream().filter(Objects::nonNull).toList();
+            this.links = links.values().stream().filter(Objects::nonNull).collect(immutableList());
             this.ipt = processor.ipt(); this.budget = budget;
             this.tileIndex = processor.index();
             this.self = new ProcessorRef(tileIndex, tile.block);
@@ -931,16 +933,16 @@ public final class LogicDisplayPreview {
             if (c == '#') comment = true;
             boolean end = c == '\n' || c == ';';
             if (Character.isWhitespace(c) || end || comment) {
-                if (!token.isEmpty()) { statement.add(token.toString()); token.setLength(0); }
+                if (token.length() != 0) { statement.add(token.toString()); token.setLength(0); }
                 if (end) {
                     comment = false;
-                    if (statement.size() == 1 && statement.getFirst().endsWith(":")) {
-                        String label = statement.getFirst();
+                    if (statement.size() == 1 && statement.get(0).endsWith(":")) {
+                        String label = statement.get(0);
                         if (labels.put(label.substring(0, label.length() - 1), instructions.size()) != null)
                             throw unsupported("Duplicate jump label");
                     } else if (!statement.isEmpty()) {
                         if (statement.size() > 16) throw unsupported("Too many instruction operands");
-                        instructions.add(statement.toArray(String[]::new));
+                        instructions.add(statement.toArray(new String[0]));
                         if (instructions.size() == MAX_PROGRAM) return new Program(List.copyOf(instructions), Map.copyOf(labels), i < source.length() - 1);
                     }
                     statement.clear();

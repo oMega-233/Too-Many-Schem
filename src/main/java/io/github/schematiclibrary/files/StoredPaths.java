@@ -5,6 +5,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.regex.Pattern;
 
 /** Path conventions shared by the file stores and earlier Windows records. */
@@ -36,15 +37,15 @@ public final class StoredPaths {
     }
 
     public static Path resolve(String value) {
-        if (Path.of("/").getFileSystem().getSeparator().equals("/")
+        if (Paths.get("/").getFileSystem().getSeparator().equals("/")
                 && value.matches("^[A-Za-z]:[\\\\/].*")) {
-            return Path.of("/mnt", value.substring(0, 1).toLowerCase(java.util.Locale.ROOT),
+            return Paths.get("/mnt", value.substring(0, 1).toLowerCase(java.util.Locale.ROOT),
                     value.substring(3).replace('\\', '/'));
         }
-        if (Path.of("/").getFileSystem().getSeparator().equals("\\")
+        if (Paths.get("/").getFileSystem().getSeparator().equals("\\")
                 && value.matches("^/mnt/[A-Za-z]/.*")) {
-            return Path.of(value.substring(5, 6).toUpperCase(java.util.Locale.ROOT) + ":/" + value.substring(7));
+            return Paths.get(value.substring(5, 6).toUpperCase(java.util.Locale.ROOT) + ":/" + value.substring(7));
         }
-        return Path.of(value);
+        return Paths.get(value);
     }
 }

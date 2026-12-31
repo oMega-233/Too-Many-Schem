@@ -221,7 +221,7 @@ final class EditHistory {
 
     private Entry read(Path path) throws IOException {
         try {
-            Entry entry = gson.fromJson(Files.readString(path), Entry.class);
+            Entry entry = gson.fromJson(AtomicFiles.readUtf8(path), Entry.class);
             if (entry == null || entry.version() != 1 || !path.getFileName().toString().equals(entry.id() + ".json")
                 || !entry.id().matches("[a-f0-9-]{36}") || entry.status() == null || entry.before() == null
                 || entry.after() == null || entry.name() == null || !localMsch(entry.file()))

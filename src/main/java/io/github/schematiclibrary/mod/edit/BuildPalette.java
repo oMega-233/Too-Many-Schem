@@ -224,7 +224,7 @@ final class BuildPalette extends Table {
 
     private Block remembered() {
         Block last = selected.get(category);
-        return blocks().contains(last) ? last : blocks().getFirst();
+        return blocks().contains(last) ? last : blocks().get(0);
     }
 
     private void choose(Block block) {

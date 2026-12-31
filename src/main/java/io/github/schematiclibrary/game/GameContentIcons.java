@@ -24,7 +24,7 @@ public final class GameContentIcons {
             String value = props.getProperty(key);
             int split = value.indexOf('|');
             if (split < 0) continue;
-            String path = "/mindustry/icons/ui/" + value.substring(split + 1) + ".png";
+            String path = "/mindustry/icons/ui/" + value.substring(split + 1) + ".rgba";
             if (GameContentIcons.class.getResource(path) != null)
                 icons.put(value.substring(0, split), new Icon(Integer.parseInt(key), path));
         }

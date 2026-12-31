@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static io.github.schematiclibrary.mod.manage.Management.literal;
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
 
 /** Undo here restores the previous plan and never touches persistent operations. */
 final class MergeReview {
@@ -75,7 +76,7 @@ final class MergeReview {
             for (String id : choice.ids) decisions.putIfAbsent(id, choice.action);
         }
         plan = value.withChoices(decisions);
-        pending = plan.pending().stream().map(Row::conflict).toList();
+        pending = plan.pending().stream().map(Row::conflict).collect(immutableList());
         groups.put(Tab.ADD, plan.additions());
         groups.put(Tab.EXCLUDE, plan.excluded());
         groups.put(Tab.ARCHIVE, plan.replacements());

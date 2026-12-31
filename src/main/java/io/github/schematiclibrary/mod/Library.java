@@ -27,6 +27,7 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 import static io.github.schematiclibrary.mod.Features.Feature.*;
+import static io.github.schematiclibrary.RuntimeSupport.threads;
 
 /** One profile, one disk queue and one immutable revision of the active library visible to the UI. */
 public final class Library implements AutoCloseable {
@@ -34,15 +35,14 @@ public final class Library implements AutoCloseable {
     private final Features features;
     private final Path root = Vars.schematicDirectory.file().toPath().toAbsolutePath().normalize();
     private final GameSchematics host;
-    private final OrderedWork work = new OrderedWork(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 4));
+    private final OrderedWork work = new OrderedWork(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, Vars.mobile ? 2 : 4));
     private final FileIndex index = new FileIndex(root, work);
     private SoftReference<ReviewSession> reviews = new SoftReference<>(null);
     private final LibraryFilesStore store = new LibraryFilesStore(
         Vars.dataDirectory.child("schematic-library").file().toPath(), root);
     private final ThreadPoolExecutor disk = new ThreadPoolExecutor(0, 1, 15, TimeUnit.SECONDS,
-        new LinkedBlockingQueue<>(), Thread.ofPlatform().name("schematic-library-files").daemon(true).factory());
-    private final ExecutorService workers = Executors.newFixedThreadPool(2, Thread.ofPlatform()
-        .priority(Thread.MIN_PRIORITY).name("schematic-library-work-", 1).daemon(true).factory());
+        new LinkedBlockingQueue<>(), threads("schematic-library-files", Thread.NORM_PRIORITY));
+    private final ExecutorService workers = Executors.newFixedThreadPool(2, threads("schematic-library-work", Thread.MIN_PRIORITY));
     private final Set<Runnable> listeners = new LinkedHashSet<>();
     private FileIndex.Snapshot current = FileIndex.Snapshot.EMPTY;
     private boolean recovered, closed;
@@ -283,7 +283,7 @@ public final class Library implements AutoCloseable {
 
     private void save(SchematicInput original, StoreTask<Change> task, Consumer<SchematicInput> done, Runnable conflict) {
         mutate(task,
-            change -> done.accept(change.changed().isEmpty() ? original : current.files().get(change.changed().getFirst())),
+            change -> done.accept(change.changed().isEmpty() ? original : current.files().get(change.changed().get(0))),
             failure -> {
                 if (original != null && conflict != null) {
                     SchematicInput actual = original.source().map(current.files()::get).orElse(null);

@@ -21,7 +21,7 @@ final class DraftTags {
     }
 
     void writeTo(Map<String, String> tags) {
-        if (original != null && !labels.equals(original)) tags.put("labels", JsonIO.write(labels.toArray(String[]::new)));
+        if (original != null && !labels.equals(original)) tags.put("labels", JsonIO.write(labels.toArray(new String[0])));
     }
 
     void edit(Table row) {

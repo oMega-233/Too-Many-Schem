@@ -4,6 +4,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Only the current results participate. Keep individual exceptions when narrowing and widening a search. */
 final class BatchSelection {
     private final Set<BrowseEntry> unchecked = new HashSet<>();
@@ -30,6 +32,6 @@ final class BatchSelection {
     }
 
     List<BrowseEntry> selected() {
-        return results.stream().filter(this::checked).toList();
+        return results.stream().filter(this::checked).collect(immutableList());
     }
 }

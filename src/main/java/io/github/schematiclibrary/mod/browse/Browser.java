@@ -364,8 +364,14 @@ public final class Browser {
         if (!pending.isEmpty() && !extracting) {
             extracting = true;
             int session = extractionSession;
-            lib.async(() -> pending.stream().takeWhile(item -> session == extractionSession)
-                .map(SavedText::extract).toList(), extracted -> {
+            lib.async(() -> {
+                var results = new ArrayList<SavedText.Extraction>();
+                for (var item : pending) {
+                    if (session != extractionSession) break;
+                    results.add(item.extract());
+                }
+                return results;
+            }, extracted -> {
                 extracting = false;
                 extracted.forEach(SavedText.Extraction::publish);
                 if (open) {

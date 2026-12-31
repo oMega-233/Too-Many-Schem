@@ -45,7 +45,7 @@ final class ReviewOrder {
         job.start(Stage.RESULTS, items.size());
         var scores = work.map(items.size(), () -> job.cancelled, job::completed, i -> {
             Row row = preview.apply(items.get(i));
-            Side left = row.left().getFirst(), right = row.right().get(row.defaultRight());
+            Side left = row.left().get(0), right = row.right().get(row.defaultRight());
             int ignored = markers(left, right) - row.extra();
             return new Score(row.key(), ignored, row.extra(), ProjectionBuilder.metadataDifferences(left.file(), right.file()));
         });

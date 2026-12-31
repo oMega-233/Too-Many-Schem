@@ -325,7 +325,7 @@ final class CardGrid extends WidgetGroup {
     }
 
     void submit() {
-        if (!results.isEmpty()) activate(results.getFirst());
+        if (!results.isEmpty()) activate(results.get(0));
     }
 
     private void activate(BrowseEntry entry) {

@@ -1,6 +1,6 @@
 package io.github.schematiclibrary.display;
 
-import arc.graphics.PixmapIO;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -24,15 +24,17 @@ public final class Pixels {
         target.duplicate().order(ByteOrder.BIG_ENDIAN).asIntBuffer().put(data);
     }
 
-    /** Pure Java PNG decode, independent of native Pixmaps and the game's atlas. */
+    /** Big-endian dimensions followed by a top-down RGBA8888 raster from compileRasters. */
     public static Pixels read(String path) {
         try (var input = Pixels.class.getResourceAsStream(path)) {
             if (input == null) throw new IOException("Missing asset");
-            var reader = new PixmapIO.PngReader();
-            var buffer = reader.read(input);
-            int[] pixels = new int[reader.width * reader.height];
-            buffer.rewind().order(ByteOrder.BIG_ENDIAN).asIntBuffer().get(pixels);
-            return new Pixels(reader.width, reader.height, pixels);
+            var data = new DataInputStream(input);
+            int width = data.readInt(), height = data.readInt();
+            byte[] bytes = new byte[width * height * 4];
+            data.readFully(bytes);
+            int[] pixels = new int[width * height];
+            ByteBuffer.wrap(bytes).asIntBuffer().get(pixels);
+            return new Pixels(width, height, pixels);
         } catch (IOException e) {
             throw new IllegalArgumentException("Cannot load display image " + path, e);
         }

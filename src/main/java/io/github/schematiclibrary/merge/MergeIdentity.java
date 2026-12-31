@@ -9,11 +9,11 @@ import io.github.schematiclibrary.schematic.SchematicPayload;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Optional;
+
+import static io.github.schematiclibrary.RuntimeSupport.hex;
 
 /** Auto-skip only complete matches, independent of the user's review filters. */
 final class MergeIdentity {
@@ -41,9 +41,12 @@ final class MergeIdentity {
         // Unsupported layouts and custom mappings can only match the same stored body.
         try {
             var digest = MessageDigest.getInstance("SHA-256");
-            SchematicPayload.copyBody(input.rawBytes(), new DigestOutputStream(OutputStream.nullOutputStream(), digest));
+            SchematicPayload.copyBody(input.rawBytes(), new OutputStream() {
+                @Override public void write(int value) { digest.update((byte)value); }
+                @Override public void write(byte[] data, int offset, int length) { digest.update(data, offset, length); }
+            });
             return Optional.of("payload:" + input.formatVersion() + ":" + schematic.width + "x" + schematic.height
-                + ":" + (map == null ? "-" : "+" + map) + ":" + HexFormat.of().formatHex(digest.digest()));
+                + ":" + (map == null ? "-" : "+" + map) + ":" + hex(digest.digest()));
         } catch (IOException | NoSuchAlgorithmException error) {
             return Optional.of("raw:" + input.rawDigest());
         }

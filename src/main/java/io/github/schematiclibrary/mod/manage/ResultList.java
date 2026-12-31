@@ -39,7 +39,7 @@ final class ResultList {
     int count(boolean approximate) {
         var matches = approximate ? near.rows : exact.rows;
         // A clipboard-only preview is not a match.
-        return matches.isEmpty() || matches.getFirst().right().isEmpty() ? 0 : matches.size();
+        return matches.isEmpty() || matches.get(0).right().isEmpty() ? 0 : matches.size();
     }
     int selected() { return active.selected; }
     int right() { return right; }
@@ -155,7 +155,7 @@ final class ResultList {
     }
 
     Side match(Row row) {
-        if (query.isEmpty()) return row.left().getFirst();
+        if (query.isEmpty()) return row.left().get(0);
         for (Side side : row.left()) if (matches(side)) return side;
         if (!row.group()) for (Side side : row.right()) if (matches(side)) return side;
         return null;

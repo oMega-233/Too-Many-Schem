@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.util.*;
 
 import static io.github.schematiclibrary.mod.edit.NativeLayout.block;
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
 
 /** A snapshot of explicit endpoints and directional connections. Never resolves against the live world. */
 final class Connections {
@@ -325,11 +326,11 @@ final class Connections {
             int dx = to.x()-source.x(), dy = to.y()-source.y();
             if (result.stream().noneMatch(p -> p.x == dx && p.y == dy)) result.add(MschSchematic.point(dx, dy));
         }
-        return source.withConfig(8, result.toArray(Point[]::new));
+        return source.withConfig(8, result.toArray(new Point[0]));
     }
 
     private void replace(Map<Piece, Piece> changes) {
         var state = draft.state();
-        draft.apply(state.pieces().stream().map(p -> changes.getOrDefault(p, p)).toList(), state.tags());
+        draft.apply(state.pieces().stream().map(p -> changes.getOrDefault(p, p)).collect(immutableList()), state.tags());
     }
 }

@@ -1,0 +1,64 @@
+// This is a Mindustry mod, not an APK. The game supplies Arc, its own API and the Android runtime.
+repositories {
+    google { content { includeModule 'com.android.tools', 'r8' } }
+}
+configurations { dexCompiler }
+dependencies {
+    dexCompiler('com.android.tools:r8:8.13.17') { transitive = false }
+}
+
+def minApi = 26
+def platform = providers.gradleProperty('androidJar').orElse(
+    providers.environmentVariable('ANDROID_HOME').map { "$it/platforms/android-$minApi/android.jar" })
+def game = configurations.compileClasspath - configurations.runtimeClasspath
+def dex = tasks.register('compileModDex', JavaExec) {
+    group = 'build'
+    def mod = tasks.named('modJar').flatMap { it.archiveFile }
+    def output = layout.buildDirectory.dir('dex')
+    inputs.files(mod, game)
+    inputs.file(platform)
+    inputs.property('minApi', minApi)
+    outputs.dir(output)
+    classpath = configurations.dexCompiler
+    mainClass = 'com.android.tools.r8.D8'
+    doFirst {
+        def directory = output.get().asFile
+        directory.deleteDir()
+        directory.mkdirs()
+        args '--release', '--min-api', minApi, '--lib', file(platform.get()), '--output', directory
+        game.files.each { args '--classpath', it }
+        args mod.get().asFile
+    }
+}
+
+// D8 can leave references to newer JDK methods in a successful build. Resolve the actual
+// DEX against the minimum platform, including Gson's compile-only annotations for analysis.
+def verifyDex = tasks.register('checkModDex', JavaExec) {
+    group = 'verification'
+    def annotations = fileTree("${gradle.gradleHomeDir}/lib") { include 'error_prone_annotations-*.jar' }
+    inputs.files(dex, game, annotations)
+    inputs.file(platform)
+    classpath = configurations.dexCompiler
+    mainClass = 'com.android.tools.r8.tracereferences.TraceReferences'
+    doFirst {
+        args '--check', '--lib', file(platform.get()), '--lib', annotations.singleFile
+        game.files.each { args '--target', it }
+        files(dex).asFileTree.matching { include '*.dex' }.each { args '--source', it }
+    }
+}
+
+tasks.register('androidMod', Jar) {
+    group = 'distribution'
+    description = 'Build the experimental desktop + Android JAR (requires Android SDK platform 26).'
+    dependsOn verifyDex
+    archiveFileName = 'too-many-schem-dexed.jar'
+    from({ zipTree(tasks.named('modJar').get().archiveFile.get().asFile) }) {
+        exclude 'META-INF/MANIFEST.MF'
+        filesMatching('mod.hjson') {
+            filter { line -> line.startsWith('subtitle:') ? 'subtitle: Android 8+ preview · 安卓测试版' : line }
+        }
+    }
+    from dex
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

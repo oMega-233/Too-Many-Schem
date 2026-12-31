@@ -68,7 +68,9 @@ final class DisplaySurface {
         materialize();
         for (int row = dirty.nextSetBit(0); row >= 0; row = dirty.nextSetBit(row + 1)) {
             int first = row * width, end = first + width;
-            different.set(row, !Arrays.equals(pixels.data, first, end, expected.image.data, first, end));
+            int i = first;
+            while (i < end && pixels.data[i] == expected.image.data[i]) i++;
+            different.set(row, i != end);
         }
         dirty.clear();
         return different.isEmpty();

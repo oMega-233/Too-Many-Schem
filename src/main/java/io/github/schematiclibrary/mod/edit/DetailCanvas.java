@@ -217,7 +217,7 @@ final class DetailCanvas extends WidgetGroup {
     void clearLinks() { view.change(() -> view.connections.clear(linking)); }
 
     void warnLinks(List<Connections.Link> affected) {
-        var first = affected.getFirst();
+        var first = affected.get(0);
         view.hud.notice(t("Changed link targets", "连接目标发生变化") + " × " + affected.size() + " · "
             + first.from().x() + ", " + first.from().y() + " → " + first.x() + ", " + first.y());
     }
@@ -473,7 +473,12 @@ final class DetailCanvas extends WidgetGroup {
         valid = result.valid();
         if (dragging) rotation = result.facing();
         if (stroke.isEmpty()) return;
-        prepared = valid ? configs.prepare(draft, building, reverse ? stroke.reversed() : stroke, view.connections)
+        var ordered = stroke;
+        if (valid && reverse) {
+            ordered = new ArrayList<>(stroke);
+            Collections.reverse(ordered);
+        }
+        prepared = valid ? configs.prepare(draft, building, ordered, view.connections)
             : new SchematicDraft.State(stroke, draft.state().tags());
         placement = new PlacementPreview(draft, prepared, stroke.size(), result.blocked(),
             !dragging ? PlacementPreview.Mode.SINGLE : valid && reverse

@@ -33,7 +33,7 @@ public final class OperationLog {
         if (parent != null) Files.createDirectories(parent);
         // A crash during an earlier append can leave a line without its newline; start a fresh line.
         String separator = endsWithoutNewline() ? "\n" : "";
-        Files.writeString(path, separator + gson.toJson(entry) + "\n", StandardCharsets.UTF_8,
+        Files.write(path, (separator + gson.toJson(entry) + "\n").getBytes(StandardCharsets.UTF_8),
             StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND, LinkOption.NOFOLLOW_LINKS);
     }
 
@@ -47,7 +47,7 @@ public final class OperationLog {
         List<Entry> result = new ArrayList<>();
         int unreadable = 0;
         // Decoding replaces malformed bytes, so a line cut inside a character is skipped like any other.
-        for (String line : new String(Files.readAllBytes(path), StandardCharsets.UTF_8).lines().toList()) {
+        for (String line : new String(Files.readAllBytes(path), StandardCharsets.UTF_8).split("\r\n|\r|\n")) {
             if (line.isBlank()) continue;
             Entry entry = parse(line);
             if (entry == null) unreadable++;

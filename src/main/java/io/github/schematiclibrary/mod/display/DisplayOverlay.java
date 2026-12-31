@@ -21,7 +21,8 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.Future;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.CancellationException;
 import java.util.function.IntFunction;
 import mindustry.ui.Fonts;
 import mindustry.graphics.Pal;
@@ -136,7 +137,7 @@ public final class DisplayOverlay extends Element {
             case INITIAL_FRAME -> preview.animated() ? (zh ? "启动帧 · GIF" : "Startup frame · GIF")
                 : (zh ? "启动帧" : "Startup frame");
             default -> (zh ? "无法预览显示屏" : "Display unavailable")
-                + (preview.diagnostics().isEmpty() ? "" : " · " + preview.diagnostics().getLast());
+                + (preview.diagnostics().isEmpty() ? "" : " · " + preview.diagnostics().get(preview.diagnostics().size() - 1));
         };
     }
 
@@ -205,13 +206,14 @@ public final class DisplayOverlay extends Element {
             previous = now;
             if (pending != null) {
                 if (!pending.isDone()) return;
-                if (pending.state() != Future.State.SUCCESS) {
+                try {
+                    frame = pending.result();
+                } catch (ExecutionException | CancellationException failed) {
                     stop();
                     timeline = null;
                     frame = null;
                     return;
                 }
-                frame = pending.resultNow();
                 pending = null;
             }
             int ticks = (int)due;

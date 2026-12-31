@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Worker-owned comparison state. UI requests carry immutable snapshots, never live game objects. */
 public final class ReviewSession {
     record Source(Path root, List<SchematicInput> files) {
@@ -38,7 +40,7 @@ public final class ReviewSession {
         return new Source(source.root, List.copyOf(inputs));
     }
 
-    enum Stage { SCANNING, READING, IDENTITY, PREPARING, EXACT, NEAR, RESULTS }
+    enum Stage { UNPACKING, SCANNING, READING, IDENTITY, PREPARING, EXACT, NEAR, RESULTS }
 
     record Progress(Stage stage, int completed, int total) {
         float fraction() { return total == 0 ? 0f : (float)completed / total; }
@@ -168,7 +170,7 @@ public final class ReviewSession {
 
         var options = new SearchOptions(allowance);
         var result = clipboard != null && added.isEmpty() ? new MatchIndex.Result(List.of(), List.of(), true)
-            : matcher.search(original, plan == null ? null : added, clipboard == null ? null : added.getFirst(),
+            : matcher.search(original, plan == null ? null : added, clipboard == null ? null : added.get(0),
                 options, () -> job.cancelled, job);
         job.start(Stage.RESULTS, 0);
         var order = new ReviewOrder(catalog, work, job);
@@ -181,16 +183,16 @@ public final class ReviewSession {
                 var members = sides(group, files, MatchIndex.Member::toCanonical);
                 var key = new RowKey(group.key(), null);
                 if (clipboard == null) rows.add(Row.group(members, key));
-                else clipboardRows(rows, members.getFirst(), members.subList(1, members.size()), 0);
+                else clipboardRows(rows, members.get(0), members.subList(1, members.size()), 0);
             }
             for (var near : result.near()) {
                 var small = sides(near.smaller(), files, near::alignSmaller);
                 var large = sides(near.larger(), files, MatchIndex.Member::toCanonical);
                 var key = new RowKey(near.smaller().key(), near.larger().key());
                 if (clipboard == null) rows.add(Row.pair(small, large, near.additionalBlocks(), key));
-                else if (small.getFirst().file == clipboard)
-                    clipboardRows(rows, small.getFirst(), large, near.additionalBlocks());
-                else clipboardRows(rows, large.getFirst(), small, near.additionalBlocks());
+                else if (small.get(0).file == clipboard)
+                    clipboardRows(rows, small.get(0), large, near.additionalBlocks());
+                else clipboardRows(rows, large.get(0), small, near.additionalBlocks());
             }
             rows.sort(order.comparator(rows, Function.identity()));
             if (clipboard != null && rows.isEmpty()) rows.add(Row.single(clipboard));
@@ -230,6 +232,6 @@ public final class ReviewSession {
     private static List<Side> sides(MatchIndex.Group group, Map<String, SchematicInput> files,
                                     Function<MatchIndex.Member, Transform> alignment) {
         return group.members().stream().map(member -> new Side(files.get(member.input().id()),
-            alignment.apply(member), member.input())).toList();
+            alignment.apply(member), member.input())).collect(immutableList());
     }
 }

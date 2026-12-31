@@ -20,6 +20,8 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Configuration operations that normally consult a world, a running building or a unit. */
 final class DraftBlockControls {
     // PayloadSource.canProduce, PayloadRouter.canSort and Constructor.canProduce
@@ -59,7 +61,7 @@ final class DraftBlockControls {
             }
         }
         var state = draft.state();
-        draft.apply(state.pieces().stream().map(p -> seen.contains(p.id()) ? p.withConfig(10, open) : p).toList(), state.tags());
+        draft.apply(state.pieces().stream().map(p -> seen.contains(p.id()) ? p.withConfig(10, open) : p).collect(immutableList()), state.tags());
     }
 
     // Mirror TargetDummyBuild's five persisted values. Do not instantiate a dummy unit.

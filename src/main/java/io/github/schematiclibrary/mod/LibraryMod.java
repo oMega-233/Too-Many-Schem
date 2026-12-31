@@ -18,7 +18,7 @@ public final class LibraryMod extends Mod {
 
     public LibraryMod() {
         Events.on(ClientLoadEvent.class, event -> {
-            if (Vars.headless || Vars.mobile) return;
+            if (Vars.headless || Vars.ios) return;
             var features = new Features();
             var old = Vars.mods.getMod("schematic-save-retry");
             boolean standalone = old != null && old.enabled();

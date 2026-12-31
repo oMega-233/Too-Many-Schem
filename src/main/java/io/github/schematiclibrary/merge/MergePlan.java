@@ -10,6 +10,8 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Immutable, disk-free merge choices. Only the commit layer may modify library files. */
 public final class MergePlan {
     private final Path directory;
@@ -34,7 +36,7 @@ public final class MergePlan {
             if (external.isEmpty() || original.isEmpty()) return Map.of();
             var files = new ArrayList<>(original);
             files.addAll(external);
-            var shapes = files.stream().map(Shape::of).toList();
+            var shapes = files.stream().map(Shape::of).collect(immutableList());
             var shared = new HashSet<>(shapes.subList(0, original.size()));
             shared.retainAll(new HashSet<>(shapes.subList(original.size(), files.size())));
             var digests = work.map(files.size(), cancelled, progress, i -> {
@@ -99,23 +101,23 @@ public final class MergePlan {
     public List<SchematicInput> incoming() { return incoming; }
     public List<SchematicInput> identical() { return identical; }
     public List<SchematicInput> additions() {
-        return incoming.stream().filter(input -> input.structurallyReadable() && decisions.get(input.id()) != Decision.EXCLUDE).toList();
+        return incoming.stream().filter(input -> input.structurallyReadable() && decisions.get(input.id()) != Decision.EXCLUDE).collect(immutableList());
     }
     public List<SchematicInput> excluded() {
-        return incoming.stream().filter(input -> input.structurallyReadable() && decisions.get(input.id()) == Decision.EXCLUDE).toList();
+        return incoming.stream().filter(input -> input.structurallyReadable() && decisions.get(input.id()) == Decision.EXCLUDE).collect(immutableList());
     }
     public List<SchematicInput> unreadable() {
-        return incoming.stream().filter(input -> !input.structurallyReadable()).toList();
+        return incoming.stream().filter(input -> !input.structurallyReadable()).collect(immutableList());
     }
     public List<SchematicInput> replacements() {
         Set<String> ids = replacementIds();
-        return original.stream().filter(input -> ids.contains(input.id())).toList();
+        return original.stream().filter(input -> ids.contains(input.id())).collect(immutableList());
     }
     public List<SchematicInput> matchingOriginals(String incomingId) {
         Set<String> ids = new HashSet<>();
         for (Conflict conflict : conflicts)
             if (conflict.incoming().id().equals(incomingId)) ids.add(conflict.original().id());
-        return original.stream().filter(input -> ids.contains(input.id())).toList();
+        return original.stream().filter(input -> ids.contains(input.id())).collect(immutableList());
     }
     private Set<String> replacementIds() {
         Set<String> ids = new HashSet<>();
@@ -128,7 +130,7 @@ public final class MergePlan {
     public List<Conflict> pending() {
         Set<String> replaced = replacementIds();
         return conflicts.stream().filter(c -> !decisions.containsKey(c.incoming().id()) && !replaced.contains(c.original().id())
-            && !(c.extraBuildings() == 0 && keepExactNew.contains(c.incoming().id()))).toList();
+            && !(c.extraBuildings() == 0 && keepExactNew.contains(c.incoming().id()))).collect(immutableList());
     }
     public int keptNewCount() {
         return keepExactNew.size() + Collections.frequency(decisions.values(), Decision.REPLACE);
@@ -196,7 +198,7 @@ public final class MergePlan {
     }
 
     public MergePlan inReviewOrder(Comparator<Conflict> order) {
-        return new MergePlan(this, conflicts.stream().sorted(order).toList(), decisions, keepExactNew);
+        return new MergePlan(this, conflicts.stream().sorted(order).collect(immutableList()), decisions, keepExactNew);
     }
 
     private static void addPairs(MatchIndex.Group a, MatchIndex.Group b, MatchIndex.Near near,

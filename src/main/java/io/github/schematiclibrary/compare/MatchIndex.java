@@ -13,6 +13,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Exact grouping and complete one-sided subset search over already prepared schematics. */
 public final class MatchIndex {
     private static final MatchIndex SERIAL = new MatchIndex(OrderedWork.SERIAL);
@@ -81,15 +83,15 @@ public final class MatchIndex {
             Canonical key = keys.get(i);
             builders.computeIfAbsent(key.key(), GroupBuilder::new).members.add(new Member(input, key.toCanonical()));
         }
-        var groups = builders.values().stream().map(GroupBuilder::build).toList();
-        var selected = query == null || groups.isEmpty() ? groups : List.of(groups.getFirst());
+        var groups = builders.values().stream().map(GroupBuilder::build).collect(immutableList());
+        var selected = query == null || groups.isEmpty() ? groups : List.of(groups.get(0));
         if (cancelled.getAsBoolean()) return new Result(selected, List.of(), false);
         int limit = options.maxAdditionalBlocks();
         if (limit == 0) return new Result(selected, List.of(), true);
 
         progress.update(Phase.NEAR, 0, groups.size());
         if (query != null) {
-            var base = summarize(groups.getFirst());
+            var base = summarize(groups.get(0));
             var matches = work.map(groups.size(), cancelled, n -> progress.update(Phase.NEAR, n, groups.size()), i -> {
                 Group group = groups.get(i);
                 int difference = group.representative().input().size() - base.size();
@@ -97,7 +99,7 @@ public final class MatchIndex {
                 var candidate = summarize(group);
                 return difference > 0 ? match(base, candidate) : match(candidate, base);
             });
-            return new Result(selected, matches.stream().filter(Objects::nonNull).toList(), !cancelled.getAsBoolean());
+            return new Result(selected, matches.stream().filter(Objects::nonNull).collect(immutableList()), !cancelled.getAsBoolean());
         }
 
         Set<String> originalIds = new HashSet<>();
@@ -119,7 +121,7 @@ public final class MatchIndex {
             var smaller = summaries.get(i);
             var matches = new ArrayList<Near>();
             for (var bucket : bySize.tailMap(smaller.size() + 1).values()) {
-                if (bucket.getFirst().size() - smaller.size() > limit) break;
+                if (bucket.get(0).size() - smaller.size() > limit) break;
                 for (var larger : bucket) {
                     if (cancelled.getAsBoolean()) return matches;
                     if (incoming != null && (sides.get(smaller.group()) | sides.get(larger.group())) != 3) continue;
@@ -214,7 +216,7 @@ public final class MatchIndex {
                 if (matched == null) continue;
                 List<Integer> extras = largeTiles.stream()
                     .filter(tile -> !matched.contains(tile.sourceIndex()))
-                    .map(Prepared.Building::sourceIndex).toList();
+                    .map(Prepared.Building::sourceIndex).collect(immutableList());
                 Transform smallToLargeCanonical = smallVariant.orientation().translatedBy(dx2, dy2);
                 return new Near(smaller, larger, extras.size(), smallToLargeCanonical, extras);
             }
@@ -283,7 +285,7 @@ public final class MatchIndex {
 
     private static List<Prepared.Building> translate(List<Prepared.Building> tiles, int dx2, int dy2) {
         return tiles.stream().map(tile -> new Prepared.Building(tile.sourceIndex(), tile.block(),
-            tile.x2() + dx2, tile.y2() + dy2, tile.rotation(), tile.configKey(), tile.program())).toList();
+            tile.x2() + dx2, tile.y2() + dy2, tile.rotation(), tile.configKey(), tile.program())).collect(immutableList());
     }
 
     private static String property(Prepared.Building tile) {
@@ -339,6 +341,6 @@ public final class MatchIndex {
     }
     public record Result(List<Group> groups, List<Near> near, boolean complete) {
         public Result { groups = List.copyOf(groups); near = List.copyOf(near); }
-        public List<Group> exactGroups() { return groups.stream().filter(group -> group.members().size() > 1).toList(); }
+        public List<Group> exactGroups() { return groups.stream().filter(group -> group.members().size() > 1).collect(immutableList()); }
     }
 }

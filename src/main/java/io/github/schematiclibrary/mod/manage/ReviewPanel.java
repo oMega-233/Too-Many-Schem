@@ -210,6 +210,10 @@ final class ReviewPanel extends Table {
 
     /** The desktop folder strip keeps the final directory readable even for long common prefixes. */
     static Cell<Label> rootLabel(Table parent, Supplier<Path> root, String empty) {
+        if (Vars.mobile) {
+            return parent.label(() -> root.get() == null ? empty : literal(root.get().getFileName()))
+                .name("review-root").minWidth(0).growX().ellipsis(true);
+        }
         Label label = new Label("") {
             private Path last;
             private float lastWidth = -1;
@@ -324,13 +328,13 @@ final class ReviewPanel extends Table {
                 preview();
             }).height(ROW_HEIGHT).minWidth(0f).growX().checked(b -> results.selected() == index).get();
             Side hit = results.match(row);
-            Side left = row.left().contains(hit) ? hit : row.left().getFirst();
+            Side left = row.left().contains(hit) ? hit : row.left().get(0);
             if (row.group() || row.right().isEmpty() || left.file().source().isEmpty()) {
-                Side listed = left.file().source().isEmpty() && !row.right().isEmpty() ? row.right().getFirst() : left;
+                Side listed = left.file().source().isEmpty() && !row.right().isEmpty() ? row.right().get(0) : left;
                 button.add(Dialogs.fittedLabel(lib.schematicTitle(listed.file()))).minWidth(0f).ellipsis(true).labelAlign(Align.left);
                 if (row.group()) button.add("×" + row.left().size()).name("review-group-size").color(Pal.accent).padLeft(7);
             } else {
-                Side right = left == hit ? row.right().getFirst() : hit;
+                Side right = left == hit ? row.right().get(0) : hit;
                 button.table(names -> {
                     names.add(lib.schematicTitle(left.file())).minWidth(0f).growX().uniformX().ellipsis(true).labelAlign(Align.left);
                     names.image(Icon.rightSmall).size(16).padLeft(3).padRight(3);

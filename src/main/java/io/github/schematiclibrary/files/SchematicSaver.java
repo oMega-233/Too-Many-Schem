@@ -93,7 +93,7 @@ public final class SchematicSaver {
                 cleaned.append(character);
             }
         }
-        while (!cleaned.isEmpty() && (cleaned.charAt(cleaned.length() - 1) == '.'
+        while (cleaned.length() != 0 && (cleaned.charAt(cleaned.length() - 1) == '.'
                 || cleaned.charAt(cleaned.length() - 1) == ' ')) {
             cleaned.setLength(cleaned.length() - 1);
         }

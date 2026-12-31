@@ -71,7 +71,7 @@ final class BatchTags {
             var next = new ArrayList<>(row.tags);
             if (replacement == null) next.removeIf(name::equals);
             else java.util.Collections.replaceAll(next, name, replacement);
-            edits.put(row.input, JsonIO.write(next.toArray(String[]::new)));
+            edits.put(row.input, JsonIO.write(next.toArray(new String[0])));
         }
         return edits;
     }
@@ -83,7 +83,7 @@ final class BatchTags {
         original.forEach((file, previous) -> {
             var next = labels(file);
             if (!previous.equals(next)) changed.put(file,
-                encoded.computeIfAbsent(next, list -> JsonIO.write(list.toArray(String[]::new))));
+                encoded.computeIfAbsent(next, list -> JsonIO.write(list.toArray(new String[0]))));
         });
         return file -> changed.containsKey(file) ? SchematicPayload.withLabels(file, changed.get(file)) : null;
     }

@@ -18,6 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /**
  * Serialized disk commands for one game profile. The caller runs these off the UI thread and
  * refreshes affected paths from disk (including after a failed, partially committed batch).
@@ -119,7 +121,7 @@ public final class LibraryFilesStore {
         try {
             var applied = edits.editAll(replacements, checked, written);
             if (applied.isEmpty()) return new Change(List.of(), null);
-            return logged(applied.stream().map(EditHistory.Entry::file).toList(), "logEdit", applied.getFirst().name());
+            return logged(applied.stream().map(EditHistory.Entry::file).collect(immutableList()), "logEdit", applied.get(0).name());
         } catch (IOException failure) {
             throw failed("edit", failure);
         }
@@ -175,7 +177,7 @@ public final class LibraryFilesStore {
             preflight(inputs, root);
             return published(imports.archiveBatch(inputs, root, mode), inputs);
         }
-        SchematicInput input = inputs.getFirst();
+        SchematicInput input = inputs.get(0);
         Path source = input.source().orElseThrow(() -> new IOException("No local file to archive"));
         try {
             String name = input.schematic().map(s -> s.tags.get("name")).orElse(source.getFileName().toString());
@@ -256,14 +258,14 @@ public final class LibraryFilesStore {
             }
             String name = record.files().stream().filter(ImportHistory.AddedFile::published)
                 .map(ImportHistory.AddedFile::schematicName).filter(Objects::nonNull).findFirst()
-                .orElseGet(() -> record.archives().isEmpty() ? null : record.archives().getFirst().schematicName());
+                .orElseGet(() -> record.archives().isEmpty() ? null : record.archives().get(0).schematicName());
             items.add(new Item(record.operationId(), record.kind(), record.createdAt(), record.status(), paths,
                 record.error(), null, pending, name, List.of(), children));
         }
         for (var group : edits.groups()) {
-            var first = group.getFirst();
-            var paths = group.stream().map(EditHistory.Entry::file).toList();
-            var ids = group.stream().map(EditHistory.Entry::id).toList();
+            var first = group.get(0);
+            var paths = group.stream().map(EditHistory.Entry::file).collect(immutableList());
+            var ids = group.stream().map(EditHistory.Entry::id).collect(immutableList());
             String error = group.stream().map(EditHistory.Entry::error).filter(Objects::nonNull).findFirst().orElse(null);
             items.add(new Item(first.id(), "EDIT", first.createdAt(), first.status(), paths, error, null, List.of(), first.name(), ids, List.of()));
         }
@@ -295,7 +297,7 @@ public final class LibraryFilesStore {
     private Change undo(Item item, Path alternate) throws IOException {
         if (alternate != null && item.archived() == null)
             throw new IOException("Only an individual archive can restore to a new location.");
-        return undo(item, alternate == null ? Map.of() : Map.of(item.paths().getFirst(), alternate));
+        return undo(item, alternate == null ? Map.of() : Map.of(item.paths().get(0), alternate));
     }
 
     /** Confirm the same undo head after the user chooses paths. Never reinterpret an obsolete prompt. */
@@ -310,7 +312,7 @@ public final class LibraryFilesStore {
         try {
             return switch (item.kind()) {
                 case "ARCHIVE" -> {
-                    Path original = item.paths().getFirst();
+                    Path original = item.paths().get(0);
                     ArchiveRecord record = archives.undo(item.id(), destinations.getOrDefault(original, original));
                     requireUndone(record.status(), record.error());
                     Path restored = ArchiveService.effectiveRestorePath(record);
@@ -391,7 +393,7 @@ public final class LibraryFilesStore {
 
     private Change logged(List<Path> paths, String key, String name) {
         try {
-            log.append(key, name, paths.size() == 1 ? paths.getFirst().getFileName().toString() : "× " + paths.size());
+            log.append(key, name, paths.size() == 1 ? paths.get(0).getFileName().toString() : "× " + paths.size());
             return new Change(paths, null);
         } catch (IOException warning) {
             return new Change(paths, warning.toString());

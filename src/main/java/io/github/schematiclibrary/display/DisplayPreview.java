@@ -34,6 +34,6 @@ public record DisplayPreview(Status status, List<Frame> frames, List<String> dia
     }
 
     public Map<Integer, Pixels> renderScreens() {
-        return frames.isEmpty() ? Map.of() : frames.getFirst().screens();
+        return frames.isEmpty() ? Map.of() : frames.get(0).screens();
     }
 }

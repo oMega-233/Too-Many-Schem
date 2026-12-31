@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.util.*;
 import java.util.function.Function;
 
+import static io.github.schematiclibrary.RuntimeSupport.immutableList;
+
 /** Immutable revisions share unchanged pieces. A whole gesture either publishes once or leaves the draft untouched. */
 final class SchematicDraft {
     record Bounds(int left, int bottom, int right, int top) {
@@ -166,15 +168,15 @@ final class SchematicDraft {
     }
 
     void edit(Piece changed, Map<String, String> tags) {
-        apply(current.pieces.stream().map(p -> p.id() == changed.id() ? changed : p).toList(), tags);
+        apply(current.pieces.stream().map(p -> p.id() == changed.id() ? changed : p).collect(immutableList()), tags);
     }
 
     void erase(Set<Integer> ids) {
-        apply(current.pieces.stream().filter(p -> !ids.contains(p.id())).toList(), current.tags);
+        apply(current.pieces.stream().filter(p -> !ids.contains(p.id())).collect(immutableList()), current.tags);
     }
 
     List<Piece> selection(Set<Integer> ids) {
-        return current.pieces.stream().filter(p -> ids.contains(p.id())).toList();
+        return current.pieces.stream().filter(p -> ids.contains(p.id())).collect(immutableList());
     }
 
     void place(List<Piece> stroke) {
@@ -267,7 +269,7 @@ final class SchematicDraft {
     }
 
     private MschSchematic document(Bounds frame) throws IOException {
-        var tiles = current.pieces.stream().map(p -> p.toTile(frame.left, frame.bottom)).toList();
+        var tiles = current.pieces.stream().map(p -> p.toTile(frame.left, frame.bottom)).collect(immutableList());
         return MschSchematic.create(frame.width(), frame.height(), current.tags, tiles);
     }
 
