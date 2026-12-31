@@ -62,6 +62,26 @@ class CardGridWindowTest {
     }
 
     @Test
+    void visibleRowsIncludeBothPartialEdgesButNeverDetachedCards() {
+        var bound = new Window(7, 39);
+        assertEquals(new Window(14, 35), bound.viewport(7, 550, 700, 258));
+        assertEquals(new Window(28, 39), bound.viewport(7, 1050, 700, 258));
+        assertEquals(new Window(7, 7), bound.viewport(7, 0, 200, 258));
+        assertEquals(new Window(39, 39), bound.viewport(7, 9000, 700, 258));
+    }
+
+    @Test
+    void coldRendersStopAtTheTimeOrCountLimitAndResumeNextFrame() {
+        var budget = new CardGrid.ThumbnailBudget();
+        assertTrue(budget.admit(50));
+        assertTrue(budget.admit(2_000_049));
+        assertFalse(budget.admit(2_000_050));
+        budget = new CardGrid.ThumbnailBudget();
+        for (int i = 0; i < 4; i++) assertTrue(budget.admit(10_000_000 + i));
+        assertFalse(budget.admit(10_000_004));
+    }
+
+    @Test
     void clampsAfterExclusionResizeAndOverscroll() {
         assertEquals(new Window(0, 0), Window.around(0, 3, 200, 6));
         assertEquals(new Window(0, 5), Window.around(5, 3, 200, 6));

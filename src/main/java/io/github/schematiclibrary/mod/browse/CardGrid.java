@@ -47,6 +47,12 @@ final class CardGrid extends WidgetGroup {
             int start = Math.clamp(top, 0, Math.max(0, rows - shown));
             return new Window(Math.max(0, start - 1) * columns, Math.min(total, (start + shown + 1) * columns));
         }
+
+        Window viewport(int columns, float scroll, float height, float row) {
+            int start = Math.clamp((int)(scroll / row) * columns, first, end);
+            int stop = Math.clamp((int)Math.ceil((scroll + height) / row) * columns, start, end);
+            return new Window(start, stop);
+        }
     }
 
     private final Library lib;
@@ -57,7 +63,8 @@ final class CardGrid extends WidgetGroup {
     private List<BrowseEntry> results = List.of();
     private Window bound;
     private int columns = 1, selected;
-    private boolean navigating;
+    private boolean navigating, loading, scrollingDown;
+    private final Runnable loadThumbnails = this::loadThumbnails;
     private TextField search;
     private BatchSelection selection;
 
@@ -211,6 +218,7 @@ final class CardGrid extends WidgetGroup {
         for (var card : visible.values()) card.release();
         visible.clear();
         clearChildren();
+        loading = false;
         bound = null;
     }
 
@@ -232,7 +240,9 @@ final class CardGrid extends WidgetGroup {
         var window = Window.around(results.size(), columns, (int)(pane.getVisualScrollY() / row),
             (int)Math.ceil(pane.getHeight() / row) + 1);
         if (window.equals(bound)) return;
+        scrollingDown = bound != null && window.first > bound.first;
         bound = window;
+        loading = true;
         for (int i = window.first; i < window.end; i++) {
             var entry = results.get(i);
             var card = visible.get(entry);
@@ -253,6 +263,55 @@ final class CardGrid extends WidgetGroup {
             return true;
         });
         invalidate();
+    }
+
+    @Override public void draw() {
+        super.draw();
+        if (loading) Core.app.post(loadThumbnails);
+    }
+
+    // Native SchematicImage posts one full-resolution GL render per cold image. Warm the
+    // native cache between frames instead, looking up the current window, never a stale queue.
+    private void loadThumbnails() {
+        var top = Dialogs.top();
+        if (bound == null || top == null || !isDescendantOf(top)) return;
+        var view = bound.viewport(columns, pane.getVisualScrollY(), pane.getHeight(), rowHeight());
+        var budget = new ThumbnailBudget();
+        // Start at the entering edge. The trailing row may be gone by the next frame.
+        if (!load(view.first, view.end, scrollingDown, budget)) return;
+        // Warm one adjacent row on each side only after the viewport is complete.
+        if (!load(view.end, Math.min(view.end + columns, bound.end), false, budget)) return;
+        if (!load(Math.max(view.first - columns, bound.first), view.first, false, budget)) return;
+        loading = false;
+    }
+
+    private boolean load(int first, int end, boolean reverse, ThumbnailBudget budget) {
+        for (int offset = 0; offset < end - first; offset++) {
+            int i = reverse ? end - 1 - offset : first + offset;
+            Card card = visible.get(results.get(i));
+            if (card.image != null || card.imageSource == null) continue;
+            if (!Vars.schematics.hasPreview(card.imageSource)) {
+                if (!budget.admit(System.nanoTime())) return false;
+                Vars.schematics.getPreview(card.imageSource);
+            }
+            card.showImage();
+        }
+        return true;
+    }
+
+    static final class ThumbnailBudget {
+        private static final int maxPerFrame = 4;
+        private static final long sliceNanos = 2_000_000L;
+        private int started;
+        private long start;
+
+        // A single native render cannot be interrupted. Always allow the first one.
+        boolean admit(long now) {
+            if (started == 0) start = now;
+            else if (started >= maxPerFrame || now - start >= sliceNanos) return false;
+            started++;
+            return true;
+        }
     }
 
     @Override
@@ -316,7 +375,8 @@ final class CardGrid extends WidgetGroup {
     private final class Card extends Button {
         final BrowseEntry entry;
         final Schematic imageSource;
-        final SchematicImage image;
+        final Stack preview = new Stack();
+        SchematicImage image;
         int index;
 
         Card(int index) {
@@ -330,20 +390,8 @@ final class CardGrid extends WidgetGroup {
             name = "schematic-card-" + index;
             table(this::actions).growX().height(actionHeight);
             row();
-            Stack preview = new Stack();
-            image = imageSource == null ? null : new SchematicImage(imageSource);
-            if (image != null) {
-                preview.add(image);
-                if (lib.displays() && entry.hasDisplay()) {
-                    if (entry.input != null) preview.add(new DisplayOverlay(entry.input, image, false));
-                    else {
-                        var layout = entry.nativeDisplay();
-                        if (layout != null) preview.add(DisplayOverlay.forLayout(layout, image, false));
-                    }
-                }
-            } else {
-                preview.add(new Table(t -> t.image(Icon.warning)));
-            }
+            if (imageSource == null) preview.add(new Table(t -> t.image(Icon.warning)));
+            else if (Vars.schematics.hasPreview(imageSource)) showImage();
             var issue = reason(entry);
             String name = incoming == null ? entry.libraryTitle(lib.root())
                 : entry.enumerated ? lib.schematicTitle(entry.input) : filename();
@@ -352,6 +400,17 @@ final class CardGrid extends WidgetGroup {
             clicked(() -> {
                 if (!childrenPressed()) activate(entry);
             });
+        }
+
+        private void showImage() {
+            image = new SchematicImage(imageSource);
+            preview.addChildAt(0, image);
+            if (!lib.displays() || !entry.hasDisplay()) return;
+            if (entry.input != null) preview.addChildAt(1, new DisplayOverlay(entry.input, image, false));
+            else {
+                var layout = entry.nativeDisplay();
+                if (layout != null) preview.addChildAt(1, DisplayOverlay.forLayout(layout, image, false));
+            }
         }
 
         // SchematicImage normally forces gold on hover. In batch mode only selection is gold.
@@ -363,6 +422,13 @@ final class CardGrid extends WidgetGroup {
             boolean checked = selection != null && selection.checked(entry);
             if (image != null) image.borderColor = checked ? Pal.accent : Pal.gray;
             super.draw();
+            if (image == null && imageSource != null) {
+                loading = true;
+                float size = width / 4;
+                Draw.color(Color.white, parentAlpha);
+                Draw.rect(Icon.refresh.getRegion(), x + width / 2, y + width / 2, size, size);
+                Draw.reset();
+            }
             boolean focused = navigating && CardGrid.this.hasKeyboard() && selected == index;
             if (focused || image == null && (checked || isOver())) {
                 Draw.color(focused && selection != null ? Color.white : Pal.accent, parentAlpha);
