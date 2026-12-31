@@ -25,6 +25,7 @@ public final class LibraryMod extends Mod {
             features.installSettings(standalone);
             if (!standalone) RetryHooks.install(features.enabled(RETRY), features.enabled(CLIPBOARD));
             library = new Library(features);
+            SchematicAbacus.install(library);
             Browser.install(library);
             Management.install(library);
             Events.on(DisposeEvent.class, ignored -> {

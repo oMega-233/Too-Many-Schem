@@ -1,6 +1,7 @@
 package io.github.schematiclibrary.mod.edit;
 
 import arc.Core;
+import arc.Events;
 import arc.graphics.g2d.TextureRegion;
 import arc.input.KeyBind;
 import arc.input.KeyCode;
@@ -23,6 +24,7 @@ import mindustry.ui.Styles;
 final class DetailHud extends WidgetGroup {
     final BuildPalette palette;
     private final Details view;
+    private final DetailButtons extensions;
     private final Table actions = new Table(Tex.pane), tools = new Table(), hints = new Table(Styles.black6);
     private String notice = "";
     private float lastWidth;
@@ -30,6 +32,8 @@ final class DetailHud extends WidgetGroup {
 
     DetailHud(Details view) {
         this.view = view;
+        extensions = new DetailButtons(view);
+        Events.fire(extensions);
         touchable = Touchable.childrenOnly;
         setFillParent(true);
         addChild(actions);
@@ -166,7 +170,7 @@ final class DetailHud extends WidgetGroup {
         if (width == lastWidth && right == lastRight) return;
         lastWidth = width;
         lastRight = right;
-        int count = 4;
+        int count = 4 + extensions.extra.size();
         float size = Math.min(Core.graphics.isPortrait() ? 150 : 210, (width - right - 40) / count);
         var row = view.buttons;
         row.clearChildren();
@@ -198,6 +202,10 @@ final class DetailHud extends WidgetGroup {
             .setDisabled(() -> view.preview == null || !view.problem.isEmpty());
         navigationButton("@edit", icons ? Icon.edit : null, view.config::metadata)
             .setDisabled(() -> !(view.editable || view.nativeMetadata) || view.busy());
+        for (var button : extensions.extra) {
+            button.getLabel().setFontScale(1f);
+            view.buttons.add(button);
+        }
     }
 
     private TextButton navigationButton(String key, Drawable icon, Runnable action) {
