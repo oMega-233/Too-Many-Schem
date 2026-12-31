@@ -5,7 +5,7 @@
 Browse, edit and organize Mindustry schematics without leaving the game.
 Open a schematic, change a sorter or a processor, and save a copy without finding space on a map.
 
-**Mindustry 160.9 · Desktop client · English and Simplified Chinese**
+**Mindustry 160.9 · Desktop and Android 8+ · English and Simplified Chinese**
 
 By **oMega**
 
@@ -15,10 +15,20 @@ By **oMega**
 
 Download **too-many-schem.jar** from the [releases page](https://github.com/oMega-233/Too-Many-Schem/releases).
 In Mindustry, open **Mods → Import Mod → Import File**, select the JAR and restart the game.
-The 1.0 release runs on the desktop client only. Servers and other players do not need to install it.
-Android is experimental in source builds. iOS is unsupported.
+Version 1.1 uses the same JAR on desktop and Android 8+. Servers and other players do not need it.
+iOS is unsupported.
 
-## Find a schematic
+## Android controls
+
+Open **Schematics** on the main menu. Tap the lower-right filter button, then tap a block
+to cycle through include, exclude and clear. Hold a block to set its range.
+In details, pinch to zoom and hold then drag to build a line. Tap **✓** to apply the plan
+to the draft, then save. [Touch controls](docs/guide.md#android-controls)
+
+Use landscape for duplicate checks and merges. Pick a ZIP as the incoming library.
+The target is always this game's schematic library.
+
+## Desktop controls
 
 Open **Schematics** as usual. Search by name, description or tag. Enable **Messages**
 or **Mlog** to look inside message blocks or processor code.
@@ -52,12 +62,12 @@ No map, resources or live buildings are involved.
 
 ## Compare and recover
 
-Open **Database** in the main menu.
+On the main menu, open **Database** on desktop or **Schematics** on Android.
 
 | Action | What to expect |
 | --- | --- |
 | Find duplicates | Review exact matches and layouts with extra blocks side by side. Pairs with fewer ignored differences appear first. The crossed-out eye counts ignored differences. Gold `+N` counts extra blocks. |
-| Merge libraries | Choose which copies to keep, preview additions, exclusions and archives, then confirm the merge. The incoming folder stays unchanged. |
+| Merge libraries | Choose which copies to keep, preview additions, exclusions and archives, then confirm the merge. The incoming folder or ZIP stays unchanged. |
 | Operation history | Restore archived files and undo supported saves, batch changes and merges across restarts. |
 
 Choose features under **Settings → Too Many Schem** and restart to apply.
@@ -65,18 +75,18 @@ Choose features under **Settings → Too Many Schem** and restart to apply.
 ## Build and contribute
 
 Use a **JDK 21** installation. Run `./gradlew build` on Linux or macOS,
-or `gradlew.bat build` on Windows. The installable file is
+or `gradlew.bat build` on Windows. The desktop build is
 `build/libs/too-many-schem.jar`.
 
 The build verifies the official [160.9 API download](https://github.com/Anuken/Mindustry/releases/tag/v160.9)
 and runs unit tests and a packaged-JAR smoke test. The game is never bundled.
 To supply a local game JAR, run `./gradlew build -PgameJar=/path/to/desktop.jar`.
 
-For the **Android 8+ preview**, install SDK platform 26 and set `ANDROID_HOME`, or pass
+For the **universal release**, install SDK platform 26 and set `ANDROID_HOME`, or pass
 `-PandroidJar=/path/to/platforms/android-26/android.jar`. Run `./gradlew build androidMod`.
 The extra `build/libs/too-many-schem-dexed.jar` contains both desktop classes and DEX.
-The build checks DEX references against API 26. On mobile, **Schematics → Merge libraries**
-reads an incoming ZIP and targets the current game library. Touch controls are incomplete.
+The build checks DEX references against API 26. Releases publish this file as `too-many-schem.jar`.
+See the [Android touch tests](scripts/android/README.md) for emulator setup.
 
 Issues and pull requests are welcome in English or Chinese. Please include a small
 reproduction and avoid sharing private schematics, local paths or unedited logs.

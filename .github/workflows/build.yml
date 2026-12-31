@@ -33,11 +33,20 @@ jobs:
           version=$(awk '$1 == "version:" {print $2}' mod.hjson)
           [[ "$version" =~ ^[0-9]+([.][0-9]+)+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew --no-daemon build
+      - name: Install the minimum Android platform
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-26"'
+      - name: Test and stage the universal release
+        run: |
+          ./gradlew --no-daemon build androidMod
+          mkdir -p build/release
+          cp build/libs/too-many-schem-dexed.jar build/release/too-many-schem.jar
+          jar tf build/release/too-many-schem.jar > build/release-entries.txt
+          grep -Fx classes.dex build/release-entries.txt
+          grep -Fx io/github/schematiclibrary/mod/LibraryMod.class build/release-entries.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: too-many-schem
-          path: build/libs/too-many-schem.jar
+          path: build/release/too-many-schem.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -60,4 +69,4 @@ jobs:
           gh release create "v$VERSION" too-many-schem.jar \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Too Many Schem $VERSION [v160.9]" --generate-notes \
-            --notes 'Desktop client only. Download too-many-schem.jar, import it under Mods, then restart Mindustry. Back up your schematics before bulk edits or merges.'
+            --notes 'Desktop and Android 8+ share one JAR. Download too-many-schem.jar, import it under Mods, then restart Mindustry. Back up your schematics before bulk edits or merges.'

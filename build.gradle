@@ -142,5 +142,5 @@ tasks.register('smokeTest', JavaExec) {
 }
 check.dependsOn smokeTest
 
-// The mobile preview uses the same relocated bytecode and resources as the desktop release.
+// The universal release adds Android DEX to the tested desktop JAR.
 apply from: 'gradle/android.gradle'

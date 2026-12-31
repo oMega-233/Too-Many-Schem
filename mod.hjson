@@ -2,10 +2,10 @@ name: schematic-library
 displayName: Too Many Schem · 蓝图库增强
 author: oMega · 欧米茄
 repo: oMega-233/Too-Many-Schem
-version: 1.0
+version: 1.1
 minGameVersion: 160.9
 main: io.github.schematiclibrary.mod.LibraryMod
 java: true
 hidden: true
-subtitle: Desktop schematic tools · 电脑端蓝图库工具
-description: Search and edit schematics in the existing library. Review duplicates, merge folders and undo file operations from Database. Includes optional clipboard and save-name retry actions.
+subtitle: Schematic tools · 蓝图库工具
+description: Search and edit schematics in the existing library. Review duplicates, merge libraries and undo file operations. Includes optional clipboard and save-name retry actions.

@@ -114,10 +114,10 @@ final class DetailHud extends WidgetGroup {
         if (view.pasted) {
             var compare = button(bar, Icon.zoom, t("Compare", "比较"), view::compare);
             compare.name = "compare-draft";
-            compare.setDisabled(() -> view.busy() || view.draft.state().pieces().isEmpty());
+            compare.setDisabled(() -> view.busy() || view.canvas.pending() || view.draft.state().pieces().isEmpty());
         }
         if (view.lib.displays()) button(bar, Icon.play, t("Render a still", "重新预览静帧"), view::rePreview)
-            .setDisabled(() -> view.draft.state().pieces().isEmpty());
+            .setDisabled(() -> view.canvas.pending() || view.draft.state().pieces().isEmpty());
         bar.button(Icon.infoCircle, Styles.clearNonei, 26, view.summary::toggle).size(42).tooltip(tip -> {
             tip.background(Styles.black9).margin(8);
             tip.add(t("Toggle schematic information", "显示或隐藏蓝图信息")).row();
@@ -224,9 +224,10 @@ final class DetailHud extends WidgetGroup {
         navigationButton("@back", icons ? Icon.left : null, view::leave);
         var copy = navigationButton(t("Copy code", "复制蓝图码"), icons ? Icon.paste : null, view::copyCode);
         copy.name = "copy-schematic";
-        copy.setDisabled(() -> view.draft.state().pieces().isEmpty());
-        navigationButton("@editor.export", icons ? Icon.upload : null, view::export)
-            .setDisabled(() -> view.preview == null || !view.problem.isEmpty());
+        copy.setDisabled(() -> view.canvas.pending() || view.draft.state().pieces().isEmpty());
+        var export = navigationButton("@editor.export", icons ? Icon.upload : null, view::export);
+        export.name = "export-schematic";
+        export.setDisabled(() -> view.canvas.pending() || view.preview == null || !view.problem.isEmpty());
         navigationButton("@edit", icons ? Icon.edit : null, view.config::metadata)
             .setDisabled(() -> !(view.editable || view.nativeMetadata) || view.busy());
         for (var button : extensions.extra) {

@@ -1,10 +1,22 @@
 # Too Many Schem quick reference
 
-[简体中文](guide.zh-CN.md) · [Project home](../README.md) · 1.0 · Mindustry 160.9 desktop
+[简体中文](guide.zh-CN.md) · [Project home](../README.md) · 1.1 · Mindustry 160.9 · Desktop and Android 8+
 
-Open **Database → Schematics** from the main menu or use Schematics in a match. Building, selection and configuration use the usual game controls. Click an image to enlarge it.
+Open **Schematics** on Android or **Database → Schematics** on desktop. You can also open the library during a match. Click an image to enlarge it.
 
-[Search](#search) · [Block filters](#block-filters) · [Batch actions](#batch-actions) · [Edit](#edit-in-details) · [Processors](#processors-and-logic-displays) · [Clipboard](#clipboard-preview) · [Duplicates](#find-duplicates) · [Merge](#merge-libraries) · [Recovery](#operation-history)
+[Android](#android-controls) · [Search](#search) · [Block filters](#block-filters) · [Batch actions](#batch-actions) · [Edit](#edit-in-details) · [Processors](#processors-and-logic-displays) · [Clipboard](#clipboard-preview) · [Duplicates](#find-duplicates) · [Merge](#merge-libraries) · [Recovery](#operation-history)
+
+## Android controls
+
+- **Find** · Tap the magnifier for Messages and Mlog on narrow screens. The menu holds actions that do not fit on the toolbar.
+- **Filter** · Tap the funnel at bottom right. Hold it to remember the new state. Tap a block or tag to cycle through include, exclude and clear. Hold a block for quantity limits and **Hide by default**. Hold a tag to toggle its default exclusion.
+- **Batch** · Tap individual cards or hold and sweep across several. A normal swipe scrolls.
+- **Edit** · Drag to pan and pinch to zoom. Select a block and tap to queue it, or hold and drag for a line. Tap **✓** to apply the plan or **×** to cancel. Save the draft separately.
+- **Review** · Turn to landscape for duplicates and merges. Select a ZIP containing `.msch` files or Base64 `.txt` files. Check the preview before merging into this game's library. Open **Schematics → Operation history** to undo.
+
+![Hold and drag to queue a conveyor line. The check mark below the palette applies the plan. The cross at the lower left cancels it.](quick/android-line.png)
+
+The following screenshots show the desktop controls.
 
 ## Search
 
@@ -24,7 +36,7 @@ Click the pencil and drag tags to reorder them. Click the arrow to expand or col
 
 ![Use the funnel to toggle the palette. Left-click to require a block or right-click to exclude it with a red frame.](quick/en/filter.png)
 
-**2. Set a range.** Hover to see the block name. Click to filter and keep the controls open. To adjust a range, click a selected icon or hold a block in the palette. For Titanium Conveyor, drag the sliders or enter 20 and 30. Click **=** for exactly 20.
+**2. Set a range.** Hover to see the block name. Click to filter and keep the controls open. To adjust a range, click a selected icon or hold a block in the palette. For Titanium Conveyor, drag the two handles or enter 20 and 30. Click **=** for exactly 20.
 
 ![Click a selected icon to edit its range. The X in the quantity controls removes that filter.](quick/en/range.png)
 
@@ -74,7 +86,7 @@ Use **Ctrl+C** to copy a selection or the whole layout. Open another schematic, 
 
 ![Copy, paste, select all and find the next match in the top bar. Edit the text directly and click OK.](quick/en/code.png)
 
-Supported drawings show a still on the card. Open cards marked **GIF** to see the animation in details. Click **▶** to refresh the still after editing code or links.
+Gold **Rendering…** indicates work in progress. A gray crossed-out eye means no preview is available. Supported drawings show a still on the card. Open cards marked **GIF** to see the animation in details. Click **▶** to refresh the still after editing code or links.
 
 ## Clipboard preview
 

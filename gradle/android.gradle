@@ -49,14 +49,11 @@ def verifyDex = tasks.register('checkModDex', JavaExec) {
 
 tasks.register('androidMod', Jar) {
     group = 'distribution'
-    description = 'Build the experimental desktop + Android JAR (requires Android SDK platform 26).'
+    description = 'Build the desktop + Android release JAR (requires Android SDK platform 26).'
     dependsOn verifyDex
     archiveFileName = 'too-many-schem-dexed.jar'
     from({ zipTree(tasks.named('modJar').get().archiveFile.get().asFile) }) {
         exclude 'META-INF/MANIFEST.MF'
-        filesMatching('mod.hjson') {
-            filter { line -> line.startsWith('subtitle:') ? 'subtitle: Android 8+ preview · 安卓测试版' : line }
-        }
     }
     from dex
     preserveFileTimestamps = false
