@@ -82,7 +82,14 @@ final class CardGrid extends WidgetGroup {
         this.pane = pane;
         this.incoming = incoming;
         setTransform(false);
-        if (incoming == null) addCaptureListener(new Sweep());
+        if (incoming == null) {
+            var sweep = new Sweep();
+            if (!Vars.mobile) addCaptureListener(sweep);
+            else addCaptureListener(new HoldDrag() {
+                @Override boolean start(float x, float y) { return sweep.start(x, y); }
+                @Override void drag(float x, float y) { sweep.paint(x, y); }
+            });
+        }
         addListener(new InputListener() {
             @Override public boolean keyDown(InputEvent event, KeyCode key) {
                 if (!hasKeyboard() || !isDescendantOf(Dialogs.top()) || modified()) return false;
@@ -117,7 +124,13 @@ final class CardGrid extends WidgetGroup {
         private boolean checked;
 
         @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
-            if (selection == null || button != KeyCode.mouseLeft) return false;
+            if (button != KeyCode.mouseLeft || !start(x, y)) return false;
+            event.stop();
+            return true;
+        }
+
+        boolean start(float x, float y) {
+            if (selection == null) return false;
             for (var card : visible.values()) {
                 if (x < card.x || x > card.x + card.getWidth() || y < card.y || y > card.y + Scl.scl(cardWidth)) continue;
                 navigating = false;
@@ -127,13 +140,16 @@ final class CardGrid extends WidgetGroup {
                 lastX = x;
                 lastY = y;
                 requestKeyboard();
-                event.stop();
                 return true;
             }
             return false;
         }
 
         @Override public void touchDragged(InputEvent event, float x, float y, int pointer) {
+            paint(x, y);
+        }
+
+        void paint(float x, float y) {
             if (selection == null) return;
             for (var card : visible.values()) {
                 if (Intersector.intersectSegmentRectangle(lastX, lastY, x, y, card.x, card.y,

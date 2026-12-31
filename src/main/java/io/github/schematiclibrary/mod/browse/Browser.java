@@ -63,6 +63,7 @@ public final class Browser {
     private CardGrid grid;
     private BlockPicker picker;
     private boolean showPicker;
+    private MobileBrowser mobile;
     private boolean nativeChange, extracting, submit, open;
     private volatile int extractionSession;
     private int nativeRows, prepared;
@@ -88,11 +89,12 @@ public final class Browser {
         tags = new TagBar(lib, dialog, index, () -> {
             if (open) apply(true);
         });
-        showPicker = lib.filters();
-        hiddenBlocks = local && showPicker ? HiddenFilters.blocks() : null;
+        showPicker = lib.filters() && (!Vars.mobile || MobileBrowser.expanded());
+        hiddenBlocks = local && lib.filters() ? HiddenFilters.blocks() : null;
         dialog.hidden(() -> {
             open = submit = false;
             justSaved = null;
+            if (picker != null) picker.closeRange();
             if (batchMenu != null) batchMenu.remove();
             selection = null;
             batchMenu = null;
@@ -111,6 +113,11 @@ public final class Browser {
         dialog.addCaptureListener(new InputListener() {
             @Override public boolean keyDown(InputEvent event, KeyCode key) {
                 if (!open || Dialogs.top() != dialog) return false;
+                if (mobile != null && showPicker && (key == KeyCode.escape || key == KeyCode.back)) {
+                    if (!picker.closeRange()) togglePicker();
+                    event.stop();
+                    return true;
+                }
                 if (selection != null && (key == KeyCode.escape || key == KeyCode.back)) {
                     toggleBatch();
                     event.stop();
@@ -138,6 +145,7 @@ public final class Browser {
             if (open) index(false);
         });
         dialog.shown(() -> {
+            if (Vars.mobile) showPicker = lib.filters() && MobileBrowser.expanded();
             tags.open();
             restoreDefaults();
             open = true;
@@ -259,14 +267,17 @@ public final class Browser {
         content = new BlockPicker.Results() {
             @Override public void layout() {
                 super.layout();
-                fitNavigation(showPicker ? BlockPalette.panelWidth * picker.scaleX : 0);
+                if (!Vars.mobile) fitNavigation(showPicker ? BlockPalette.panelWidth * picker.scaleX : 0);
             }
         };
         body = new Table();
-        chips = body.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(local ? TagBar.helpWidth : 6).get();
+        chips = body.table().name("library-filters").growX().minWidth(0).padLeft(10).padRight(local && !Vars.mobile ? TagBar.helpWidth : 6).get();
         body.row();
         body.add(content).grow();
-        if (local) body.addChild(tags.help().visible(() -> selection == null));
+        if (Vars.mobile) {
+            if (mobile != null) mobile.remove();
+            mobile = new MobileBrowser(dialog, lib, local, this::togglePicker);
+        } else if (local) body.addChild(tags.help().visible(() -> selection == null));
         Cell<?> slot = dialog.cont.getCell(pane);
         slot.setElement(body);
         showResults();
@@ -307,6 +318,10 @@ public final class Browser {
     }
 
     private void focus() {
+        if (Vars.mobile) {
+            dialog.requestKeyboard();
+            return;
+        }
         Core.app.post(() -> {
             if (open && Dialogs.top() == dialog && !grid.hasKeyboard() && !Core.scene.hasField()) {
                 search.requestKeyboard();
@@ -407,7 +422,7 @@ public final class Browser {
         return results;
     }
 
-    private void toolbar(Table row) {
+    private void scopes(Table row) {
         row.table(scope -> {
             scope.check(lib.t("Messages", "信息板"), null).name("search-messages")
                 .checked(b -> query.scopes.contains(BrowseQuery.Scope.MESSAGES)).padRight(10)
@@ -421,19 +436,21 @@ public final class Browser {
                     apply(true);
                 });
         }).padLeft(8).padRight(8);
+    }
+
+    private void toolbar(Table row) {
+        if (Vars.mobile) {
+            touchToolbar(row);
+            return;
+        }
+        scopes(row);
         // Keep the native search field wide enough to type into on a small window.
         boolean wrap = Core.graphics.getWidth() < Scl.scl(local ? (lib.history() ? 1140 : 965) : 570);
         if (wrap) row.row();
         var actions = row.table().growX().colspan(wrap ? 3 : 1).get();
         count = actions.add("").padLeft(6).padRight(12).growX().get();
         if (lib.filters()) {
-            actions.button(Icon.filter, Styles.emptyTogglei, () -> {
-                scroll = pane.getScrollY();
-                showPicker = !showPicker;
-                showResults();
-                apply(false);
-                if (!showPicker) focus();
-            }).name("toggle-block-filter").size(42).padRight(6).checked(b -> showPicker)
+            actions.button(Icon.filter, Styles.emptyTogglei, this::togglePicker).name("toggle-block-filter").size(42).padRight(6).checked(b -> showPicker)
                 .tooltip(lib.t("Block filter", "方块筛选"));
         }
         if (local && lib.history()) archiveChoice(lib, actions);
@@ -461,8 +478,62 @@ public final class Browser {
         }
     }
 
+    private void togglePicker() {
+        if (mobile != null && selection != null) toggleBatch();
+        scroll = pane.getScrollY();
+        showPicker = !showPicker;
+        if (!showPicker) picker.closeRange();
+        showResults();
+        apply(false);
+        if (!showPicker) focus();
+    }
+
+    private void touchToolbar(Table row) {
+        float width = Core.scene.getWidth() / Scl.scl();
+        boolean wide = width >= 890, medium = width >= 660, regular = width >= 500;
+        if (wide) scopes(row);
+        else {
+            Element zoom = row.getChildren().first();
+            zoom.touchable = Touchable.enabled;
+            zoom.clicked(() -> {
+                var popup = new Popup();
+                scopes(popup.cont);
+                popup.showAt(zoom);
+            });
+        }
+        count = row.add("").padLeft(8).padRight(6).get();
+        row.defaults().size(48);
+        row.button(Icon.eraser, Styles.emptyi, this::reset);
+        if (!local) return;
+        if (regular) row.button(Icon.paste, Styles.emptyi, () -> Details.paste(lib)).name("preview-clipboard");
+        if (medium && lib.editor()) row.button(Icon.add, Styles.emptyi, () -> Details.show(lib, null, null));
+        if (width > 1000 && lib.history()) row.button(Icon.undo, Styles.emptyi, () -> lib.undo(() -> {}));
+        if (regular) row.button(lib.t("Batch", "批量"), Styles.flatTogglet, this::toggleBatch)
+            .name("batch-toggle").width(74).checked(b -> selection != null).disabled(b -> selection == null && batchResults.isEmpty());
+        row.button(Icon.menu, Styles.emptyi, () -> {
+            var menu = new Popup();
+            var options = menu.cont;
+            options.defaults().width(234).height(48);
+            if (!regular) {
+                options.button(lib.t("Batch", "批量操作"), () -> { menu.hide(); toggleBatch(); })
+                    .disabled(b -> selection == null && batchResults.isEmpty()).name("batch-toggle").row();
+                options.button(lib.t("Clipboard", "剪贴板"), Icon.paste, () -> { menu.hide(); Details.paste(lib); }).row();
+            }
+            if (!medium && lib.editor()) options.button(lib.t("New schematic", "新建蓝图"), Icon.add,
+                () -> { menu.hide(); Details.show(lib, null, null); }).row();
+            if (lib.history()) {
+                if (width <= 1000) options.button(lib.t("Undo", "撤销"), Icon.undo, () -> { menu.hide(); lib.undo(() -> {}); }).row();
+                archiveChoice(lib, options);
+                options.row();
+            }
+            options.button(lib.t("Refresh", "刷新"), Icon.refresh, () -> { menu.hide(); lib.refresh(); });
+            menu.showAt(row.find("library-menu"));
+        }).name("library-menu");
+    }
+
     private void toggleBatch() {
         if (selection == null) {
+            if (mobile != null && showPicker) togglePicker();
             var batch = new BatchSelection();
             selection = batch;
             batch.results(batchResults);
@@ -498,6 +569,11 @@ public final class Browser {
     private void showResults() {
         if (showPicker && picker == null) picker = new BlockPicker(lib, query, rows, this::blockChanged, hiddenBlocks);
         if (local && showPicker) picker.followMap(false);
+        if (mobile != null) {
+            content.show(pane, null, null);
+            mobile.show(showPicker ? picker : batchMenu);
+            return;
+        }
         content.show(pane, showPicker ? picker : null, batchMenu);
         // Dialog defaults to 3 units of padding on both its stack and content cells.
         dialog.cont.getCell(body).padRight(showPicker ? -3 - dialog.getMarginRight() / Scl.scl() : 3)
@@ -591,6 +667,7 @@ public final class Browser {
             strip.left().defaults().height(36).padRight(3);
             FilterButtons.blocks(strip, query, key -> {
                 if (!showPicker) {
+                    if (mobile != null && selection != null) toggleBatch();
                     showPicker = true;
                     showResults();
                     picker.refresh(filter(false));

@@ -16,12 +16,16 @@ import arc.scene.ui.layout.Table;
 import arc.scene.ui.layout.WidgetGroup;
 import arc.util.Align;
 import io.github.schematiclibrary.mod.Library;
+import mindustry.Vars;
 import mindustry.gen.Icon;
 import mindustry.gen.Tex;
 import mindustry.ui.Styles;
 
 /** Only editing actions float over the native dialog. Keep stock navigation in its button row. */
 final class DetailHud extends WidgetGroup {
+    private static final String paletteKey = "schematic-library-edit-palette";
+    private final Table mobileTools = new Table();
+    private ImageButton paletteButton;
     final BuildPalette palette;
     private final Details view;
     private final DetailButtons extensions;
@@ -42,7 +46,27 @@ final class DetailHud extends WidgetGroup {
         hints.label(this::hint).wrap().width(360).pad(7);
         hints.visible(() -> !hint().isEmpty());
         palette = view.editable ? new BuildPalette(view) : null;
-        if (palette != null) addChild(palette);
+        if (palette != null) {
+            addChild(palette);
+            if (Vars.mobile) {
+                palette.visible = Core.settings.getBool(paletteKey, true);
+                mobileTools.defaults().size(52).padRight(4);
+                mobileTools.button(Icon.cancel, Styles.defaulti, view.canvas::cancel)
+                    .name("cancel-plans").visible(view.canvas::toolActive);
+                mobileTools.button(Icon.ok, Styles.defaulti, view.canvas::confirmPlans)
+                    .name("confirm-collapsed").visible(() -> !palette.visible && view.canvas.pending());
+                paletteButton = new ImageButton(Icon.hammer, Styles.defaulti);
+                paletteButton.name = "toggle-build-palette";
+                paletteButton.clicked(() -> {
+                    palette.visible = !palette.visible;
+                    Core.settings.put(paletteKey, palette.visible);
+                    invalidateHierarchy();
+                });
+                paletteButton.update(() -> paletteButton.setChecked(palette.visible));
+                addChild(paletteButton);
+                addChild(mobileTools);
+            }
+        }
         actions.margin(4, 10, 4, 10);
         actions.table(this::buildBar).right().row();
         actions.add(tools).right();
@@ -74,18 +98,18 @@ final class DetailHud extends WidgetGroup {
     private void buildBar(Table bar) {
         if (view.editable) {
             bar.button(Icon.undo, Styles.clearNonei, 26, () -> view.change(view.draft::undo))
-                .size(42).tooltip("Ctrl + Z").disabled(b -> view.busy() || !view.draft.canUndo());
+                .size(42).tooltip("Ctrl + Z").disabled(b -> view.busy() || view.canvas.pending() || !view.draft.canUndo());
             bar.button(Icon.redo, Styles.clearNonei, 26, () -> view.change(view.draft::redo))
-                .size(42).tooltip("Ctrl + Y").disabled(b -> view.busy() || !view.draft.canRedo());
+                .size(42).tooltip("Ctrl + Y").disabled(b -> view.busy() || view.canvas.pending() || !view.draft.canRedo());
         }
         if (view.editable || view.pasted) {
             bar.button(Icon.save, Styles.clearNonei, 26, () -> view.save(false, false))
                 .name("save-schematic").size(42).tooltip("@save")
-                .disabled(b -> view.busy() || !view.draft.dirty() && view.source != null && view.lib.writable(view.source));
+                .disabled(b -> view.busy() || view.canvas.pending() || !view.draft.dirty() && view.source != null && view.lib.writable(view.source));
         }
         if (view.editable) {
             button(bar, Icon.copy, t("Save copy", "另存为") + " · Ctrl + Shift + S", () -> view.save(true, false))
-                .setDisabled(view::busy);
+                .setDisabled(() -> view.busy() || view.canvas.pending());
         }
         if (view.pasted) {
             var compare = button(bar, Icon.zoom, t("Compare", "比较"), view::compare);
@@ -102,7 +126,7 @@ final class DetailHud extends WidgetGroup {
             }
             tip.label(view::status).wrap().width(340);
         });
-        button(bar, Icon.eyeOff, t("Hide panels · Esc to restore", "隐藏面板 · Esc 恢复"), view::togglePanels);
+        if (!Vars.mobile) button(bar, Icon.eyeOff, t("Hide panels · Esc to restore", "隐藏面板 · Esc 恢复"), view::togglePanels);
     }
 
     void rebuildTools() {
@@ -143,7 +167,8 @@ final class DetailHud extends WidgetGroup {
                 button(tools, Icon.copy, t("Copy region", "复制选区"), canvas::copy);
                 button(tools, Icon.trash, "@delete", canvas::eraseSelection);
             }
-            if (canvas.hasCopy()) button(tools, Icon.paste, t("Paste region", "粘贴选区"), canvas::paste);
+            if (canvas.hasCopy()) button(tools, Icon.paste, t("Paste region", "粘贴选区"), canvas::paste)
+                .setDisabled(() -> Vars.mobile && canvas.pending());
         }
         invalidateHierarchy();
     }
@@ -151,22 +176,24 @@ final class DetailHud extends WidgetGroup {
     // Use the native button sizes unless the two panels would hide block information.
     // Scale both around the same right edge, including their hit targets.
     private float panelScale() {
-        if (palette == null) return 1f;
+        if (palette == null || Vars.mobile) return 1f;
         float available = Core.scene.getHeight() - Scl.scl(38);
         return Math.min(1f, available / (actions.getPrefHeight() + Scl.scl(4) + palette.minimumHeight()));
     }
 
     float paletteTop() {
+        if (Vars.mobile) return Core.scene.getHeight() - Scl.scl(112) - actions.getPrefHeight();
         return (Core.scene.getHeight() - Scl.scl(38)) / panelScale() - actions.getPrefHeight() - Scl.scl(4);
     }
 
     float reservation() {
+        if (Vars.mobile) return 0;
         return visible ? Math.max(actions.getPrefWidth(), palette == null ? 0 : palette.getPrefWidth()) * panelScale() : 0;
     }
 
     void navigation() {
         float width = Core.scene.getWidth() / Scl.scl();
-        float right = palette == null || !visible ? 0 : palette.footprintWidth() * panelScale();
+        float right = palette == null || !visible ? 0 : Vars.mobile ? 60 : palette.footprintWidth() * panelScale();
         if (width == lastWidth && right == lastRight) return;
         lastWidth = width;
         lastRight = right;
@@ -217,14 +244,22 @@ final class DetailHud extends WidgetGroup {
 
     @Override public void layout() {
         actions.pack();
-        actions.setPosition(getWidth(), getHeight() - Scl.scl(38), Align.topRight);
+        if (Vars.mobile) {
+            actions.setPosition(0, getHeight() - Scl.scl(36), Align.topLeft);
+        } else actions.setPosition(getWidth(), getHeight() - Scl.scl(38), Align.topRight);
         float scale = panelScale();
         actions.setOrigin(Align.topRight);
         actions.setTransform(scale != 1f);
         actions.setScale(scale);
         if (palette != null) {
             palette.pack();
-            palette.setPosition(getWidth(), 0, Align.bottomRight);
+            if (Vars.mobile) {
+                palette.setPosition(getWidth(), Scl.scl(70), Align.bottomRight);
+                paletteButton.setSize(Scl.scl(52));
+                paletteButton.setPosition(getWidth()-Scl.scl(6), Scl.scl(12), Align.bottomRight);
+                mobileTools.pack();
+                mobileTools.setPosition(Scl.scl(6), Scl.scl(76));
+            } else palette.setPosition(getWidth(), 0, Align.bottomRight);
             palette.setOrigin(Align.bottomRight);
             palette.setTransform(scale != 1f);
             palette.setScale(scale);

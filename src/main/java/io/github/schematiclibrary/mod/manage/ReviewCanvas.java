@@ -10,6 +10,8 @@ import arc.graphics.g2d.Lines;
 import arc.input.KeyCode;
 import arc.scene.Element;
 import arc.scene.event.InputEvent;
+import arc.scene.event.ElementGestureListener;
+import mindustry.Vars;
 import arc.scene.event.InputListener;
 import arc.scene.event.Touchable;
 import arc.scene.ui.layout.Scl;
@@ -116,9 +118,13 @@ final class ReviewCanvas extends Element {
         }
 
         void scroll(float amount, float width, float height) {
+            zoomTo((float)(zoom * Math.pow(1.12, -amount)), width, height);
+        }
+
+        void zoomTo(float factor, float width, float height) {
             float scale = fit(width, height);
             float previous = zoom;
-            zoom = Math.clamp((float)(scale * zoom * Math.pow(1.12, -amount)), 1f, 96f) / scale;
+            zoom = Math.clamp(scale * factor, 1f, 96f) / scale;
             panX *= zoom / previous;
             panY *= zoom / previous;
         }
@@ -130,7 +136,7 @@ final class ReviewCanvas extends Element {
         }
 
         void controls(Table tools, Library lib) {
-            tools.check(lib.t("Hide arcs", "隐藏桥连线"), !showBridges, hide -> showBridges = !hide)
+            tools.check(Vars.mobile ? lib.t("Arcs off", "隐藏桥") : lib.t("Hide arcs", "隐藏桥连线"), !showBridges, hide -> showBridges = !hide)
                 .name("review-bridges").tooltip(lib.t("Hide bridge arcs but keep hover highlights", "悬停桥时仍高亮所在链"));
             tools.button(Icon.resize, this::reset).size(40f).padLeft(10).tooltip(lib.t("Fit", "适应窗口"));
         }
@@ -208,6 +214,31 @@ final class ReviewCanvas extends Element {
         image = Inspection.texture(nativeCopy);
         if (lib.displays()) overlay = new DisplayOverlay(side.file(), null, false);
         touchable = Touchable.enabled;
+        if (Vars.mobile) {
+            addListener(new ElementGestureListener() {
+                private float initial;
+                @Override public void touchDown(InputEvent e, float x, float y, int pointer, KeyCode button) {
+                    initial = camera.zoom;
+                }
+                @Override public void tap(InputEvent e, float x, float y, int count, KeyCode button) {
+                    var view = camera.viewport(left, bottom, width, height);
+                    mouseX = x;
+                    mouseY = y;
+                    hovering = true;
+                    if (!inspection.open(view.tileX(x), view.tileY(y))) inspection.close();
+                }
+                @Override public void pan(InputEvent e, float x, float y, float dx, float dy) {
+                    hovering = false;
+                    camera.panX += dx;
+                    camera.panY += dy;
+                }
+                @Override public void zoom(InputEvent e, float start, float distance) {
+                    hovering = false;
+                    if (start > 0) camera.zoomTo(initial * distance / start, width, height);
+                }
+            });
+            return;
+        }
         addListener(new InputListener() {
             private float lastX, lastY;
             private boolean opened;

@@ -6,6 +6,8 @@ import arc.func.Cons;
 import arc.func.Cons2;
 import arc.func.Intc;
 import arc.func.Intp;
+import arc.graphics.g2d.Draw;
+import arc.scene.style.BaseDrawable;
 import arc.scene.Element;
 import arc.scene.event.Touchable;
 import arc.scene.ui.ButtonGroup;
@@ -24,7 +26,7 @@ import mindustry.ui.Styles;
 import java.util.Collection;
 
 /**
- * PlacementFragment's desktop grid and category strip for the browser and draft editor.
+ * PlacementFragment's grid and category strip for the browser and draft editor.
  * The game's fragment binds its buttons to the live input handler and registers world listeners.
  * Only the caller owns selection, available content and the actions under this grid.
  */
@@ -72,6 +74,17 @@ public final class BlockPalette extends Table {
         panel.add(footer).growX();
         menu.add(strip).bottom().touchable(Touchable.enabled);
         strip.defaults().size(categorySize);
+    }
+
+    public void floatingFilter() {
+        touchable = Touchable.enabled;
+        menu.background(new BaseDrawable() {
+            @Override public void draw(float x, float y, float width, float height) {
+                Draw.alpha(Features.panelAlpha());
+                Styles.black.draw(x, y, width, height);
+                Draw.reset();
+            }
+        });
     }
 
     /** Keep enabled categories first. The editor leaves empty slots, filters can mark inactive categories. */

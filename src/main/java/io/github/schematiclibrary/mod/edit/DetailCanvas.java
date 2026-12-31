@@ -5,6 +5,8 @@ import arc.graphics.g2d.*;
 import arc.input.KeyCode;
 import arc.scene.Element;
 import arc.scene.event.InputEvent;
+import arc.scene.event.ElementGestureListener;
+import arc.scene.event.SceneEvent;
 import arc.scene.event.InputListener;
 import arc.scene.event.Touchable;
 import arc.scene.ui.layout.WidgetGroup;
@@ -42,6 +44,8 @@ final class DetailCanvas extends WidgetGroup {
     private final Details view;
     private PlacementPreview placement;
     private final Gestures gestures = new Gestures();
+    private final MobilePlans plans;
+    private boolean breaking, selecting, diagonal;
     private final SchematicDraft draft;
     private SchematicImage image;
     private Schematic bridgePreview;
@@ -97,7 +101,8 @@ final class DetailCanvas extends WidgetGroup {
         draft = view.draft;
         setTransform(true);
         touchable = Touchable.enabled;
-        addListener(gestures);
+        plans = Vars.mobile ? new MobilePlans(draft, configs) : null;
+        addListener(plans == null ? gestures : new Touch());
     }
 
     private String t(String en, String zh) { return view.t(en, zh); }
@@ -144,7 +149,9 @@ final class DetailCanvas extends WidgetGroup {
 
     // Placement anchors compensate for even footprints. Picking and F always use the raw tile.
     private boolean locate() {
-        float offset = building == null || gesture == Gesture.ERASE || gesture == Gesture.CUT ? 0 : building.offset;
+        // A carried selection follows a touch drag, never the last tap or pinch position.
+        if (plans != null && held != null) return false;
+        float offset = building == null || breaking || gesture == Gesture.ERASE || gesture == Gesture.CUT ? 0 : building.offset;
         float x = (pointerX-sx(0))*Vars.tilesize/scale, y = (pointerY-sy(0))*Vars.tilesize/scale;
         int nx = World.toTile(x-offset), ny = World.toTile(y-offset);
         Piece under = hovered ? draft.at(World.toTile(x), World.toTile(y)) : null;
@@ -188,9 +195,48 @@ final class DetailCanvas extends WidgetGroup {
         view.hud.rebuildTools();
     }
 
+    boolean pending() { return plans != null && (held != null || plans.pending()); }
+    boolean toolActive() {
+        return pending() || breaking || selecting || building != null || linking != null || !selection.isEmpty();
+    }
+    boolean breaking() { return breaking; }
+    boolean selecting() { return selecting; }
+    boolean diagonal() { return diagonal; }
+    int rotation() { return rotation; }
+
+    void toggleBreak() {
+        boolean enable = !breaking;
+        if (held != null || linking != null) cancel();
+        selecting = false;
+        breaking = enable;
+        refresh();
+    }
+
+    void toggleDiagonal() { diagonal = !diagonal; }
+
+    void rotateOrSelect() {
+        if (building != null && building.rotate && !breaking) turn(1);
+        else if (!pending()) {
+            boolean enable = !selecting;
+            cancel();
+            selecting = enable;
+        }
+    }
+
+    void confirmPlans() {
+        if (!pending() || view.busy()) return;
+        if (held == null) {
+            view.change(plans::commit);
+        } else if (!valid) {
+            view.info(t("Cannot replace here", "无法在这里替换"));
+        } else if (moving ? moveHeld() : placeCopy()) cancel();
+    }
+
     boolean cancel() {
-        boolean active = moving || held != null || !selection.isEmpty() || building != null || linking != null || gesture != Gesture.NONE;
+        boolean active = toolActive() || moving || held != null || gesture != Gesture.NONE;
         if (!active) return false;
+        breaking = selecting = false;
+        if (plans != null) plans.clear();
         gesture = Gesture.NONE;
         selection.clear();
         moving = false;
@@ -202,8 +248,12 @@ final class DetailCanvas extends WidgetGroup {
     }
 
     void build(Block block) {
-        boolean deselect = block == building;
-        cancel();
+        boolean deselect = block == building && !breaking;
+        if (plans == null || held != null || linking != null) cancel();
+        else {
+            breaking = selecting = false;
+            building = null;
+        }
         if (!deselect) building = block;
         refresh();
     }
@@ -359,16 +409,27 @@ final class DetailCanvas extends WidgetGroup {
         }
     }
 
-    private void placeCopy() {
-        if (!valid) return;
+    private boolean placeCopy() {
+        if (!valid) return false;
         if (!view.change(() -> {
             var bindings = new ContentBindings(draft.state(), NativeLayout::name);
             var pieces = bindings.importPieces(held);
             var bounds = SchematicDraft.Bounds.of(pieces);
             draft.paste(pieces, bindings.tags(), mx + bounds.left(), my + bounds.bottom());
-        })) return;
+        })) return false;
         selection.clear();
         changed();
+        return true;
+    }
+
+    private boolean moveHeld() {
+        var before = SchematicDraft.Bounds.of(draft.selection(selection));
+        var after = SchematicDraft.Bounds.of(stroke);
+        if (!valid || !view.change(() -> draft.transform(selection, orientation,
+            mx+after.left()-before.left(), my+after.bottom()-before.bottom()))) return false;
+        moving = false;
+        held = heldSource = null;
+        return true;
     }
 
     void eraseSelection() {
@@ -394,7 +455,7 @@ final class DetailCanvas extends WidgetGroup {
         return true;
     }
 
-    boolean canFlip() { return building == null && (held != null || !draft.state().pieces().isEmpty()); }
+    boolean canFlip() { return building == null && (held != null || !pending() && !draft.state().pieces().isEmpty()); }
 
     boolean canTurn() { return building != null ? building.rotate : canFlip(); }
 
@@ -412,7 +473,7 @@ final class DetailCanvas extends WidgetGroup {
 
     private void transform(Transform transform) {
         if (held != null) { hold(orientation.then(transform)); return; }
-        if (moving || linking != null || building != null) return;
+        if (pending() || moving || linking != null || building != null) return;
         var target = selection.isEmpty() ? all() : selection;
         if (!target.isEmpty() && view.change(() -> draft.transform(target, transform, 0, 0)) && selection.isEmpty()) fit();
     }
@@ -430,7 +491,7 @@ final class DetailCanvas extends WidgetGroup {
 
     @Override public void act(float delta) {
         super.act(delta);
-        if (Dialogs.top() != view || Core.scene.hasField() || view.busy()) return;
+        if (plans != null || Dialogs.top() != view || Core.scene.hasField() || view.busy()) return;
         // Match detached camera movement without moving the player or touching the world camera.
         if (!Core.input.ctrl() && gesture != Gesture.PAN && Vars.control.input instanceof DesktopInput desktop) {
             float dx = Core.input.axis(Binding.moveX), dy = Core.input.axis(Binding.moveY);
@@ -461,13 +522,14 @@ final class DetailCanvas extends WidgetGroup {
         stroke = List.of();
         placement = null;
         valid = true;
-        if (building == null || gesture == Gesture.PAN) return;
+        if (building == null || gesture == Gesture.PAN || plans != null && gesture != Gesture.PLACE) return;
         boolean dragging = gesture == Gesture.PLACE;
         reverse = dragging && Core.input.keyDown(Binding.boost);
-        diagonalHeld = dragging && Core.input.keyDown(Binding.diagonalPlacement);
+        diagonalHeld = plans != null ? diagonal : dragging && Core.input.keyDown(Binding.diagonalPlacement);
         var options = new DraftPlacement.Options(diagonalHeld, Core.settings.getBool("conveyorpathfinding", true),
             Core.settings.getBool("blockreplace", true), dragging && forceFacing, rotation);
-        var result = new DraftPlacement(draft, building, options).plan(
+        var surface = plans == null ? draft : plans.surface();
+        var result = new DraftPlacement(surface, building, options).plan(
             dragging ? startX : mx, dragging ? startY : my, mx, my);
         stroke = result.pieces();
         valid = result.valid();
@@ -478,9 +540,9 @@ final class DetailCanvas extends WidgetGroup {
             ordered = new ArrayList<>(stroke);
             Collections.reverse(ordered);
         }
-        prepared = valid ? configs.prepare(draft, building, ordered, view.connections)
+        prepared = valid ? configs.prepare(surface, building, ordered, surface == draft ? view.connections : null)
             : new SchematicDraft.State(stroke, draft.state().tags());
-        placement = new PlacementPreview(draft, prepared, stroke.size(), result.blocked(),
+        placement = new PlacementPreview(surface, prepared, stroke.size(), result.blocked(),
             !dragging ? PlacementPreview.Mode.SINGLE : valid && reverse
                 ? PlacementPreview.Mode.REVERSED_LINE : PlacementPreview.Mode.LINE);
     }
@@ -489,7 +551,7 @@ final class DetailCanvas extends WidgetGroup {
         if (fit) fitNow();
         var summary = view.summary;
         var preview = view.preview;
-        boolean placing = building != null || held != null || moving || gesture == Gesture.SELECT || gesture == Gesture.CUT || linking != null || gesture == Gesture.ERASE;
+        boolean placing = breaking || selecting || pending() || building != null || held != null || moving || gesture == Gesture.SELECT || gesture == Gesture.CUT || linking != null || gesture == Gesture.ERASE;
         if (preview != null) {
             float left = ox + (view.previewX - 1)*scale;
             float bottom = oy + (view.previewY - 1)*scale;
@@ -512,7 +574,7 @@ final class DetailCanvas extends WidgetGroup {
         boolean inspect = linking == null && hover != null && building == null && held == null;
         if (linking != null) view.config.position(linking, ox, oy, scale);
         boolean area = gesture == Gesture.ERASE || gesture == Gesture.CUT || gesture == Gesture.SELECT;
-        if (linking != null || inspect || area || !view.problem.isEmpty() || held == null && !selection.isEmpty()) {
+        if (pending() || linking != null || inspect || area || !view.problem.isEmpty() || held == null && !selection.isEmpty()) {
             overlay.begin(ox, oy, scale);
             try {
                 if (linking != null) ConfigOverlay.draw(view, linking);
@@ -527,6 +589,7 @@ final class DetailCanvas extends WidgetGroup {
                     var endpoint = mode == LinesMode.UPSTREAM ? link.from() : link.to();
                     if (endpoint != null) DraftOverlay.selected(endpoint, link.valid() ? Pal.accent : Pal.remove);
                 }
+                if (plans != null) plans.drawRemovals();
                 if (area) drawArea();
                 if (quickRotate()) DraftOverlay.rotate(hover);
             } finally {
@@ -534,7 +597,8 @@ final class DetailCanvas extends WidgetGroup {
             }
         }
         if (gesture == Gesture.SELECT) drawDimensions();
-        if (!area && hovered && placement != null) placement.draw(ox, oy, scale);
+        if (plans != null) plans.draw(ox, oy, scale);
+        if (!area && (hovered || plans != null) && placement != null) placement.draw(ox, oy, scale);
         Lines.stroke(1);
         Draw.reset();
     }
@@ -559,12 +623,132 @@ final class DetailCanvas extends WidgetGroup {
 
     private void zoom(float amount) {
         if (!hovered || gesture != Gesture.NONE) return;
-        float next = Math.clamp(scale*(float)Math.pow(1.16, amount), 1f, Scl.scl(240));
+        zoomTo(scale*(float)Math.pow(1.16, amount));
+    }
+
+    private void zoomTo(float target) {
+        float next = Math.clamp(target, 1f, Scl.scl(240));
         var b = imageBounds();
         ox += (scale - next) * b.centerX();
         oy += (scale - next) * b.centerY();
         scale = next;
-        pointer(pointerX, pointerY);
+        if (held == null || plans == null) pointer(pointerX, pointerY);
+    }
+
+    /** Arc owns tap, pan, long-press and pinch arbitration. No events go to the live input handler. */
+    private final class Touch extends ElementGestureListener {
+        private float initial, anchorX, anchorY;
+        private boolean multi, shift, hold;
+
+        Touch() { super(14, .5f, .3f, .15f); }
+
+        @Override public boolean handle(SceneEvent event) {
+            if (!(event instanceof InputEvent input) || input.targetActor != DetailCanvas.this) return false;
+            if (input.isTouchFocusCancel() || view.busy()) {
+                getGestureDetector().cancel();
+                gesture = Gesture.NONE;
+                refresh();
+                return false;
+            }
+            return super.handle(event);
+        }
+
+        @Override public void touchDown(InputEvent e, float x, float y, int id, KeyCode button) {
+            if (id != 0) {
+                multi = true;
+                initial = scale;
+                gesture = Gesture.NONE;
+                refresh();
+                return;
+            }
+            multi = hold = false;
+            hovered = true;
+            anchorX = x;
+            anchorY = y;
+            int tx = (int)Math.floor((x-ox)/scale), ty = (int)Math.floor((y-oy)/scale);
+            shift = plans.movable(tx, ty);
+            if (held != null) {
+                startX = mx;
+                startY = my;
+            } else if (selecting) {
+                pointer(x, y);
+                gesture = Gesture.SELECT;
+                startX = mx;
+                startY = my;
+            }
+        }
+
+        @Override public boolean longPress(Element element, float x, float y) {
+            if (multi || !view.editable || held != null || selecting || Dialogs.top() != view) return false;
+            if (!breaking && building == null) return false;
+            hold = true;
+            forceFacing = false;
+            gesture = breaking ? Gesture.ERASE : Gesture.PLACE;
+            pointer(anchorX, anchorY);
+            startX = mx;
+            startY = my;
+            rebuildStroke();
+            // Keep Arc's pan callbacks for the rest of this stroke.
+            return false;
+        }
+
+        @Override public void tap(InputEvent e, float x, float y, int count, KeyCode button) {
+            if (multi || hold || selecting || held != null) return;
+            int tx = (int)Math.floor((x-ox)/scale), ty = (int)Math.floor((y-oy)/scale);
+            if (plans.remove(tx, ty, breaking || building == null)) return;
+            if (view.editable && (breaking || building != null)) {
+                gesture = breaking ? Gesture.ERASE : Gesture.PLACE;
+                pointer(x, y);
+                startX = mx;
+                startY = my;
+                rebuildStroke();
+            } else if (!plans.pending()) {
+                pointer(x, y);
+                if (!view.config.press(hover)) view.config.closeInspector();
+            }
+        }
+
+        @Override public void pan(InputEvent e, float x, float y, float dx, float dy) {
+            if (multi) return;
+            if (gesture != Gesture.NONE) pointer(x, y);
+            else if (held != null) {
+                mx = startX + Math.round((x-anchorX)/scale);
+                my = startY + Math.round((y-anchorY)/scale);
+                rebuildStroke();
+            } else if (shift) {
+                int a = Math.round((x-anchorX)/scale), b = Math.round((y-anchorY)/scale);
+                if (plans.move(a, b)) {
+                    anchorX += a*scale;
+                    anchorY += b*scale;
+                }
+            } else {
+                ox += dx;
+                oy += dy;
+                hovered = false;
+                hover = null;
+            }
+        }
+
+        @Override public void zoom(InputEvent e, float start, float distance) {
+            if (start > 0) zoomTo(initial * distance / start);
+        }
+
+        @Override public void touchUp(InputEvent e, float x, float y, int id, KeyCode button) {
+            if (multi || id != 0 || gesture == Gesture.NONE) return;
+            pointer(x, y);
+            if (gesture == Gesture.SELECT) {
+                selecting = false;
+                finishSelection(false);
+                return;
+            }
+            if (gesture == Gesture.ERASE) {
+                var area = Placement.normalizeArea(startX, startY, mx, my, 0, false, breakLimit);
+                plans.erase(box(breakLimit), p -> inBox(p, area));
+            }
+            else if (!valid || !plans.add(stroke)) view.info(t("Cannot replace here", "无法在这里替换"));
+            gesture = Gesture.NONE;
+            refresh();
+        }
     }
 
     private final class Gestures extends InputListener {
@@ -702,15 +886,7 @@ final class DetailCanvas extends WidgetGroup {
                         view.change(() -> configs.commit(draft, prepared));
                     }
                 }
-                case MOVE -> {
-                    var before = SchematicDraft.Bounds.of(draft.selection(selection));
-                    var after = SchematicDraft.Bounds.of(stroke);
-                    if (valid && view.change(() -> draft.transform(selection, orientation,
-                        mx+after.left()-before.left(), my+after.bottom()-before.bottom()))) {
-                        moving = false;
-                        held = heldSource = null;
-                    }
-                }
+                case MOVE -> moveHeld();
             }
             refresh();
         }

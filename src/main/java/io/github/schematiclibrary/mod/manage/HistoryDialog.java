@@ -79,6 +79,11 @@ final class HistoryDialog extends BaseDialog {
         }).growX().pad(4f).row();
         cont.pane(content.top()).scrollX(false).grow();
         addCloseButton();
+        if (Vars.mobile) {
+            float size = Math.min(210, (Core.scene.getWidth()/Scl.scl()-36)/3);
+            buttons.getCells().first().width(size);
+            buttons.defaults().width(size);
+        }
         buttons.button(lib.t("Undo", "撤销"), Icon.undo, this::undoLatest).disabled(b -> latest == null || undoing);
         buttons.button(lib.t("Clear history", "清空撤销记录"), Icon.trash, this::clearRecords).disabled(b -> undoing);
         Dialogs.shortcuts(this, this::undoLatest, () ->

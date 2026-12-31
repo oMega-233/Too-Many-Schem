@@ -10,6 +10,7 @@ import arc.scene.Element;
 import arc.scene.Group;
 import arc.scene.event.InputEvent;
 import arc.scene.event.InputListener;
+import arc.scene.event.Touchable;
 import arc.scene.ui.Label;
 import arc.scene.ui.ScrollPane;
 import arc.scene.ui.layout.Cell;
@@ -70,6 +71,7 @@ final class ReviewPanel extends Table {
     private final ReviewCanvas.Camera camera = new ReviewCanvas.Camera();
     private final Split pair = new Split(false);
     final Table progress = new Table();
+    private Table drawer;
 
     ReviewPanel(Library lib, BiConsumer<Table, Boolean> archiveAction, Consumer<Table> mergeActions,
                 MergeReview merge, Table rules, Table tasks, Table header) {
@@ -77,9 +79,11 @@ final class ReviewPanel extends Table {
         this.archiveAction = archiveAction;
         this.mergeActions = mergeActions;
         this.merge = merge;
+        boolean compact = Vars.mobile && (Math.max(Core.graphics.getWidth(), Core.graphics.getHeight()) < Scl.scl(1200)
+            || Math.min(Core.graphics.getWidth(), Core.graphics.getHeight()) < Scl.scl(650));
         Table sidebar = new Table(Styles.black6, bar -> {
             bar.margin(6);
-            bar.add(rules).growX().row();
+            if (!compact) bar.add(rules).growX().row();
             bar.field("", text -> {
                 results.search(text);
                 redraw();
@@ -88,21 +92,36 @@ final class ReviewPanel extends Table {
             bar.table(this::tabs).growX().padTop(3).padBottom(4).row();
             list.update(this::bind);
             bar.add(scroll).scrollX(false).grow().row();
-            bar.add(tasks).growX().padTop(4);
+            if (!compact) bar.add(tasks).growX().padTop(4);
         }) {
             @Override protected void sizeChanged() {
                 super.sizeChanged();
                 // Preserve room for at least one result on a short window.
-                getCell(rules).height(Math.clamp(getHeight() / Scl.scl() / 4 + 126f, 238f, 308f));
+                if (!compact) getCell(rules).height(Math.clamp(getHeight() / Scl.scl() / 4 + 126f, 238f, 308f));
             }
         };
+        Table settings = new Table(Styles.black9);
+        if (compact) {
+            settings.margin(8);
+            settings.pane(body -> {
+                body.add(rules).height(246).growX().row();
+                body.add(tasks).growX();
+            }).grow().scrollX(false);
+            sidebar.background(Styles.black9);
+            header.background(Styles.black9);
+        }
         Table review = new Table(right -> {
-            right.add(header).growX().padBottom(6).row();
+            if (!compact) right.add(header).growX().padBottom(6).row();
             right.table(tools -> {
-                tools.check(lib.t("Included only", "仅参与方块"), false, checked -> {
+                if (compact) {
+                    drawerButton(tools, lib.t("Rules", "规则"), settings, "review-rules");
+                    drawerButton(tools, lib.t("Results", "结果"), sidebar, "review-results");
+                    drawerButton(tools, lib.t("Library", "蓝图库"), header, "review-library");
+                }
+                tools.check(compact ? lib.t("Only", "仅参与") : lib.t("Included only", "仅参与方块"), false, checked -> {
                     participating = checked;
                     preview();
-                }).padRight(14f).height(40f).visible(this::paired);
+                }).padRight(compact ? 4 : 14).height(40f).visible(this::paired);
                 camera.controls(tools, lib);
                 tools.button(lib.t("Diff", "红框"), Styles.flatTogglet,
                     () -> camera.showDifferences = !camera.showDifferences)
@@ -118,14 +137,39 @@ final class ReviewPanel extends Table {
                 tools.button(lib.t("Next", "下一组"), Icon.right, 20f, () -> {
                     results.next();
                     redraw();
-                }).height(40f).width(94f).visible(this::paired).get().margin(3);
-            }).growX().padLeft(6).padRight(4).padBottom(4).visible(() -> results.current() != null).row();
-            right.stack(pair, progress).grow().pad(3).row();
-            right.add(differences).growX().row();
+                }).height(40f).width(compact ? 78 : 94).visible(this::paired).get().margin(3);
+            }).growX().padLeft(6).padRight(4).padBottom(4).visible(() -> compact || results.current() != null).row();
+            Table display = new Table();
+            display.stack(pair, progress).grow().pad(3).row();
+            display.add(differences).growX().row();
+            if (compact) {
+                var drawers = new Table().top().left();
+                for (Table page : List.of(settings, sidebar, header)) {
+                    page.visible(() -> drawer == page);
+                    page.touchable = Touchable.enabled;
+                }
+                drawers.stack(settings, sidebar, header).width(374).growY();
+                right.stack(display, drawers).grow().minHeight(0);
+            } else right.add(display).grow();
         });
+        if (compact) {
+            add(review).grow().minWidth(0);
+            return;
+        }
         var body = new Split(true);
         body.show(sidebar, review);
         add(body).grow().padRight(4);
+    }
+
+    private void drawerButton(Table bar, String label, Table page, String name) {
+        bar.button(label, Styles.flatTogglet, () -> drawer = drawer == page ? null : page)
+            .name(name).checked(b -> drawer == page).height(42).width(80).padRight(4).get().margin(5);
+    }
+
+    boolean closeDrawer() {
+        boolean open = drawer != null;
+        drawer = null;
+        return open;
     }
 
     // Let larger windows give names and controls more room. Preserve manual divider adjustments.
@@ -324,6 +368,7 @@ final class ReviewPanel extends Table {
             Row row = results.visible().get(i);
             int index = i;
             var button = list.button(b -> b.left().margin(6), Styles.flatTogglet, () -> {
+                closeDrawer();
                 results.select(index);
                 preview();
             }).height(ROW_HEIGHT).minWidth(0f).growX().checked(b -> results.selected() == index).get();
@@ -401,9 +446,13 @@ final class ReviewPanel extends Table {
         pair.show(showSide(true, aligned.left(), markers.left()), aligned.right() == null ? null :
             showSide(false, aligned.right(), markers.right()));
         if (merge != null) differences.table(mergeActions::accept).growX().row();
-        DifferenceSummary.show(differences, lib, aligned.left(), aligned.right(), merge, report);
+        if (!smallHeight()) DifferenceSummary.show(differences, lib, aligned.left(), aligned.right(), merge, report);
         compact(pair);
         compact(differences);
+    }
+
+    private boolean smallHeight() {
+        return Vars.mobile && Math.min(Core.graphics.getWidth(), Core.graphics.getHeight()) < Scl.scl(510);
     }
 
     private Table showSide(boolean first, Side side, Set<Integer> markers) {
@@ -421,10 +470,23 @@ final class ReviewPanel extends Table {
                 title.table(names -> {
                     names.add(name).name(first ? "review-title-left" : "review-title-right").ellipsis(true)
                         .growX().minWidth(0f).labelAlign(Align.left).with(Dialogs::showOverflow).row();
-                    names.add(source).name(first ? "review-file-left" : "review-file-right")
+                    if (!smallHeight()) names.add(source).name(first ? "review-file-left" : "review-file-right")
                         .color(Pal.lightishGray).ellipsis(true).growX().minWidth(0f).labelAlign(Align.left)
                         .with(Dialogs::showOverflow);
                 }).growX().minWidth(0f);
+                if (smallHeight()) title.button(Icon.info, Styles.emptyi, () -> {
+                    var info = new BaseDialog(name);
+                    info.setFillParent(false);
+                    info.cont.add(source).width(440).wrap().row();
+                    info.cont.add(canvas.dimensions(schematic) + " " + labels).width(440).wrap().row();
+                    if (!description.isBlank()) info.cont.pane(t -> t.add(description).wrap().growX())
+                        .width(440).maxHeight(70).scrollX(false).row();
+                    if (results.current() != null && paired()) {
+                        DifferenceSummary.show(info.cont, lib, results.side(true), results.side(false), merge, report);
+                    }
+                    info.addCloseButton();
+                    info.show();
+                }).size(40);
                 title.button(Icon.copy, Styles.emptyi, () -> {
                     Core.app.setClipboardText(Base64.getEncoder().encodeToString(side.file().rawBytes()));
                     Vars.ui.showInfoFade("@copied");
@@ -434,7 +496,7 @@ final class ReviewPanel extends Table {
                         () -> choose(first, members)).height(40f).minWidth(76f).name("review-members");
                 }
             }).growX().padLeft(6f).padRight(4f).row();
-            pane.table(info -> {
+            if (!smallHeight()) pane.table(info -> {
                 info.add(canvas.dimensions(schematic)).name("review-dimensions")
                     .color(arc.graphics.Color.lightGray).padRight(8);
                 if (!labels.isBlank()) info.add(Dialogs.fittedLabel(labels)).name("review-tags").ellipsis(true).minWidth(0f)

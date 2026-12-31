@@ -24,6 +24,11 @@ final class BrowseQuery {
             if (min < 0 || min > max) throw new IllegalArgumentException("Invalid count range");
         }
 
+        Range cycle() {
+            if (equals(any)) return present;
+            return equals(present) ? absent : any;
+        }
+
         boolean contains(int value) { return min <= value && value <= max; }
 
         String badge() {

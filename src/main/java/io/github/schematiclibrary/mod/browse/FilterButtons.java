@@ -31,10 +31,12 @@ final class FilterButtons {
         Boolean selection = query.tags.get(label);
         var button = new TextButton(label, Boolean.FALSE.equals(selection) ? excluded : Styles.togglet);
         button.setChecked(selection != null);
-        button.clicked(() -> {
-            query.tag(label, false);
+        Runnable tap = () -> {
+            query.tag(label, Vars.mobile && Boolean.TRUE.equals(selection));
             changed.run();
-        });
+        };
+        if (Vars.mobile && hide != null) new HoldClick(button, KeyCode.mouseLeft, tap, hide);
+        else button.clicked(tap);
         Runnable exclude = () -> {
             query.tag(label, true);
             changed.run();

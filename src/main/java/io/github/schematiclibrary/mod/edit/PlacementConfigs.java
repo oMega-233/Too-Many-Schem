@@ -29,17 +29,27 @@ final class PlacementConfigs {
 
     // Preview and release must resolve the same sampled content, bridge chain and power links.
     SchematicDraft.State prepare(SchematicDraft draft, Block block, List<Piece> stroke, Connections connections) {
-        var sample = samples.get(block);
+        return prepare(draft, Set.of(block), stroke, connections);
+    }
+
+    SchematicDraft.State prepareBatch(SchematicDraft draft, List<Piece> builds) {
+        return prepare(draft, samples.keySet(), builds, null);
+    }
+
+    private SchematicDraft.State prepare(SchematicDraft draft, Set<Block> types, List<Piece> stroke, Connections connections) {
         var tags = draft.state().tags();
-        // Replacements retain their own config. Automatic junctions and bridge links belong to the stroke.
-        Predicate<Piece> fresh = p -> p.id() < 0 && p.config() == null && p.shape().name().equals(block.name);
-        if (sample != null && stroke.stream().anyMatch(fresh)) {
+        for (Block block : types) {
+            var sample = samples.get(block);
+            if (sample == null) continue;
+            // Replacements, junctions and explicit links retain their own configs.
+            Predicate<Piece> fresh = p -> p.id() < 0 && p.config() == null && p.shape().name().equals(block.name);
+            if (stroke.stream().noneMatch(fresh)) continue;
             Piece value;
             if (Objects.equals(tags.get("contentMap"), sample.tags().get("contentMap"))) {
                 value = sample.pieces().get(0);
             } else {
                 // Undo can remove a name binding or make its old numeric ID denote another item.
-                var bindings = new ContentBindings(draft.state(), NativeLayout::name);
+                var bindings = new ContentBindings(new SchematicDraft.State(draft.state().pieces(), tags), NativeLayout::name);
                 value = bindings.importPieces(sample).get(0);
                 tags = bindings.tags();
             }
@@ -60,7 +70,11 @@ final class PlacementConfigs {
     }
 
     void commit(SchematicDraft draft, SchematicDraft.State plan) {
-        draft.place(plan.pieces(), plan.tags());
+        commit(draft, plan, Set.of());
+    }
+
+    void commit(SchematicDraft draft, SchematicDraft.State plan, Set<Integer> removals) {
+        draft.place(plan.pieces(), plan.tags(), removals);
         for (Piece p : plan.pieces()) if (p.id() < 0 && block(p) instanceof ItemBridge) {
             lastBridge.put(block(p), draft.at(p.x(), p.y()));
         }

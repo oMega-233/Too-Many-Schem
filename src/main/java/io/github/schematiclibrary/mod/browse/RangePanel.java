@@ -8,7 +8,6 @@ import arc.scene.event.InputListener;
 import arc.scene.event.Touchable;
 import arc.scene.ui.Image;
 import arc.scene.ui.Label;
-import arc.scene.ui.Slider;
 import arc.scene.ui.TextField;
 import arc.scene.ui.layout.Table;
 import arc.util.Scaling;
@@ -24,7 +23,7 @@ import mindustry.ui.Styles;
 /** Live block filter with a separate, unbounded detent past the largest finite value. */
 final class RangePanel extends Table {
     static final int panelHeight = 146;
-    private final Slider low = new Slider(0, 1, 1, false), high = new Slider(0, 2, 1, false);
+    private final RangeSlider slider = new RangeSlider(this::change);
     private final TextField min, max;
     private final Image icon;
     private final Label title;
@@ -32,7 +31,7 @@ final class RangePanel extends Table {
     private String block;
     private Range proposed = Range.any;
     private int maximum;
-    private boolean syncing;
+    private int limit;
 
     RangePanel(Library lib, BiConsumer<String, Range> changed, Consumer<String> clear) {
         this.changed = changed;
@@ -46,16 +45,16 @@ final class RangePanel extends Table {
         var bounds = table().growX().get();
         bounds.defaults().height(34).pad(2);
         bounds.add(lib.t("At least", "至少")).fontScale(.85f).left();
-        bounds.add(low).name("range-low").growX().minWidth(0);
-        bounds.add(min).name("range-min").width(72).row();
+        bounds.add(min).name("range-min").width(72).padRight(10);
         bounds.add(lib.t("At most", "最多")).fontScale(.85f).left();
-        bounds.add(high).name("range-high").growX().minWidth(0);
         max.name = "range-max";
         var hint = new Table();
         hint.touchable = Touchable.disabled;
         hint.left().add("∞").fontScale(1.35f).color(Color.lightGray).padLeft(8).padBottom(4);
         hint.visible(() -> max.getText().isEmpty() && !max.hasKeyboard());
         bounds.stack(max, hint).width(72);
+        row();
+        add(slider).name("range-slider").growX().height(38);
         row();
         table(t -> {
             t.defaults().height(34).growX().uniformX().pad(1);
@@ -68,10 +67,7 @@ final class RangePanel extends Table {
             t.button(Icon.cancel, Styles.emptyi, () -> clear.accept(block))
                 .name("clear-range").tooltip(lib.t("Clear this filter", "清除此条件"));
         }).growX();
-        low.moved(n -> slide(true, (int)n));
-        high.moved(n -> slide(false, n == high.getMaxValue() ? Range.unlimited : (int)n));
-        wheel(low, true);
-        wheel(high, false);
+        wheelFocus(slider);
     }
 
     void focusLower() {
@@ -80,7 +76,7 @@ final class RangePanel extends Table {
     }
 
     boolean typing() { return min.hasKeyboard() || max.hasKeyboard(); }
-    boolean dragging() { return low.isDragging() || high.isDragging(); }
+    boolean dragging() { return slider.dragging(); }
 
     /** Binding a hover preview must never apply a filter or reset a drag in progress. */
     void bind(String key, int maximum, Range value) {
@@ -91,10 +87,7 @@ final class RangePanel extends Table {
         title.setText(type == null ? key : type.localizedName);
         if (type == null) icon.setDrawable(Icon.warning);
         else icon.setDrawable(type.uiIcon);
-        int limit = Math.max(1, Math.max(maximum, value.max() == Range.unlimited ? value.min() : value.max()));
-        syncing = true;
-        low.setRange(0, limit);
-        high.setRange(0, limit + 1);
+        limit = Math.max(1, maximum);
         sync(value);
     }
 
@@ -109,11 +102,12 @@ final class RangePanel extends Table {
             int number = value.isBlank() || value.equals("∞") ? Range.unlimited : Integer.parseInt(value);
             slide(lower, number);
         });
-        wheel(field, lower);
+        wheelFocus(field);
+        field.scrolled(delta -> slider.step(lower, delta));
         return field;
     }
 
-    private void wheel(Element item, boolean lower) {
+    private static void wheelFocus(Element item) {
         // Arc dispatches wheel events to the scroll focus, not the hovered element.
         item.addListener(new InputListener() {
             @Override public void enter(InputEvent e, float x, float y, int pointer, Element from) {
@@ -127,16 +121,9 @@ final class RangePanel extends Table {
                 if (pointer == -1 && item.hasScroll()) Core.scene.setScrollFocus(null);
             }
         });
-        item.scrolled(delta -> step(lower, delta));
-    }
-
-    private void step(boolean lower, float delta) {
-        Slider slider = lower ? low : high;
-        slider.setValue(slider.getValue() - Math.signum(delta));
     }
 
     private void slide(boolean lower, int value) {
-        if (syncing) return;
         change(lower ? new Range(value, Math.max(value, proposed.max())) : new Range(Math.min(value, proposed.min()), value));
     }
 
@@ -148,17 +135,10 @@ final class RangePanel extends Table {
 
     private void sync(Range next) {
         proposed = next;
-        syncing = true;
-        int end = next.max() == Range.unlimited ? next.min() : next.max();
-        if (end > low.getMaxValue()) {
-            low.setRange(0, end);
-            high.setRange(0, end + 1);
-        }
-        low.setValue(next.min());
-        high.setValue(next.max() == Range.unlimited ? high.getMaxValue() : next.max());
+        limit = Math.max(limit, next.max() == Range.unlimited ? next.min() : next.max());
+        slider.bind(next, limit);
         syncText(min, String.valueOf(next.min()));
         syncText(max, next.max() == Range.unlimited ? "" : String.valueOf(next.max()));
-        syncing = false;
     }
 
     private static void syncText(TextField field, String text) {

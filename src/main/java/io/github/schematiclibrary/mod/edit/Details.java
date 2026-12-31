@@ -109,7 +109,7 @@ public final class Details extends BaseDialog {
         keyDown(this::shortcut);
         addListener(new InputListener() {
             @Override public boolean keyUp(InputEvent event, KeyCode key) {
-                return canvas.release(key);
+                return !Vars.mobile && canvas.release(key);
             }
         });
         shown(() -> {
@@ -230,7 +230,7 @@ public final class Details extends BaseDialog {
         if (key == KeyCode.escape || key == KeyCode.back || key == Binding.menu.value.key) {
             if (!hud.visible) togglePanels();
             else if (!canvas.cancel()) leave();
-        } else if (saving) return;
+        } else if (saving || Vars.mobile) return;
         else if (!Core.input.ctrl() && key == Binding.toggleMenus.value.key) {
             togglePanels();
         } else if (Core.input.ctrl()) {
@@ -327,6 +327,10 @@ public final class Details extends BaseDialog {
     }
 
     void leave() {
+        if (canvas.pending()) {
+            canvas.cancel();
+            return;
+        }
         if (saving) {
             leaveAfterLabels = true;
             return;
@@ -351,7 +355,7 @@ public final class Details extends BaseDialog {
     }
 
     void save(boolean asCopy, boolean exit) {
-        if (saving) return;
+        if (saving || canvas.pending()) return;
         if (temporary() && !asCopy && !draft.dirty()) {
             // Preserve the original frame, legacy data and configs even when editing is disabled.
             publish(source.rawBytes(), true, exit || !editable);

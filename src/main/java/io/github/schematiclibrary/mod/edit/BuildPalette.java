@@ -78,7 +78,10 @@ final class BuildPalette extends Table {
             pages.computeIfAbsent(block.category, ignored -> new ArrayList<>()).add(block);
         }
         if (!pages.containsKey(category)) category = pages.keySet().iterator().next();
-        if (view.canvas.building != null && !blocks().contains(view.canvas.building)) view.canvas.cancel();
+        if (view.canvas.building != null && !blocks().contains(view.canvas.building)) {
+            if (Vars.mobile) view.canvas.build(view.canvas.building);
+            else view.canvas.cancel();
+        }
         scroll.clear();
         palette.categories(pages.keySet(), cat -> open(cat, view.canvas.building != null), cat -> category == cat, null);
         rebuildCategory();
@@ -108,7 +111,7 @@ final class BuildPalette extends Table {
                 }
             }).size(cellSize).group(group).name("block-" + block.name).checked(b -> view.canvas.building == block).get();
             button.resizeImage(Vars.iconMed);
-            button.hovered(() -> hovered = block);
+            if (!Vars.mobile) button.hovered(() -> hovered = block);
         }
         for (; count < gridColumns; count++) grid.add().size(cellSize);
         palette.restoreScroll(scroll.getOrDefault(category, 0f));
@@ -123,12 +126,33 @@ final class BuildPalette extends Table {
             }
         };
         actions.image().color(Pal.gray).height(divider).growX().colspan(4).row();
-        Vars.control.input.buildPlacementUI(actions);
+        if (Vars.mobile) touchActions(actions);
+        else Vars.control.input.buildPlacementUI(actions);
         for (var child : actions.getChildren()) if (child instanceof ImageButton button) {
             var icon = button.getStyle().imageUp;
             if (icon == Icon.tree || icon == Icon.map) button.visible(() -> false);
         }
         palette.footer.add(actions).name("inputTable").growX();
+    }
+
+    // MobileInput.buildPlacementUI writes to the player's live build queue.
+    // Keep the same slots and icons, bound exclusively to the detached canvas.
+    private void touchActions(Table bar) {
+        var canvas = view.canvas;
+        bar.left().margin(0).defaults().size(48);
+        bar.button(Icon.hammer, Styles.clearNoneTogglei, canvas::toggleBreak)
+            .name("breakmode").checked(b -> canvas.breaking());
+        bar.button(Icon.diagonal, Styles.clearNoneTogglei, canvas::toggleDiagonal)
+            .name("diagonal").checked(b -> canvas.diagonal());
+        bar.button(Icon.copy, Styles.clearNoneTogglei, canvas::rotateOrSelect).name("rotate-select")
+            .checked(b -> canvas.selecting()).update(b -> {
+                boolean arrow = canvas.building != null && canvas.building.rotate && !canvas.breaking();
+                b.getImage().setDrawable(arrow ? Icon.right : Icon.copy);
+                b.getImage().setRotationOrigin(arrow ? canvas.rotation() * 90 : 0, arc.util.Align.center);
+                b.setDisabled(!arrow && canvas.pending());
+            });
+        bar.button(Icon.ok, Styles.clearNonei, canvas::confirmPlans)
+            .name("confirmplace").visible(canvas::pending).disabled(b -> view.busy());
     }
 
     private static void showInfo(Block block) {
@@ -157,6 +181,7 @@ final class BuildPalette extends Table {
         inspecting = inspect;
         infoLimit = available;
         info.clearChildren();
+        if (Vars.mobile && available <= 0) return;
         if (block == null && available >= idleHeight) {
             info.add(new Table(Tex.buttonEdge2)).growX().height(idleHeight).row();
         } else if (block != null && available >= 48) {
@@ -195,6 +220,7 @@ final class BuildPalette extends Table {
     }
 
     private String combo(Block block) {
+        if (Vars.mobile) return "";
         int index = blocks().indexOf(block);
         if (index < 0 || index > 99) return "";
         int tens = (index + 1) / 10;

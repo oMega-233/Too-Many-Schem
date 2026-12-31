@@ -107,8 +107,10 @@ final class BatchDialog extends BaseDialog {
             case ERASE -> {
                 cont.add(lib.t("Select blocks to erase. Empty results are skipped.", "多选要擦除的方块，删空则跳过。"))
                     .wrap().width(BlockPalette.panelWidth).padBottom(6).row();
-                cont.add(BlockPicker.removal(lib, blocks, targets)).width(BlockPalette.panelWidth)
-                    .height(Math.min(402, height - 55));
+                var picker = BlockPicker.removal(lib, blocks, targets);
+                if (Vars.mobile) cont.pane(p -> p.add(picker).width(BlockPalette.panelWidth).height(380))
+                    .width(BlockPalette.panelWidth + 26).height(Math.min(380, height)).scrollX(false);
+                else cont.add(picker).width(BlockPalette.panelWidth).height(Math.min(402, height - 55));
             }
         }
     }

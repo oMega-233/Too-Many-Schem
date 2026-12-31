@@ -17,6 +17,20 @@ import static io.github.mindustrysim.MschSchematic.tile;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrowseQueryTest {
+    @Test void touchFilterCycleAndSharedSlider() {
+        assertEquals(Range.present, Range.any.cycle());
+        assertEquals(Range.absent, Range.present.cycle());
+        assertEquals(Range.any, Range.absent.cycle());
+        assertEquals(Range.any, new Range(3, 8).cycle());
+        Range finite = new Range(2, 7);
+        assertEquals(new Range(7, 7), RangeSlider.move(finite, true, 9, 11));
+        assertEquals(new Range(2, 2), RangeSlider.move(finite, false, 0, 11));
+        assertEquals(new Range(2, 10), RangeSlider.move(finite, false, 10, 11));
+        assertEquals(new Range(2, Range.unlimited), RangeSlider.move(finite, false, 11, 11));
+        assertEquals(new Range(10, Range.unlimited), RangeSlider.move(Range.any, true, 11, 11));
+        assertEquals(Range.absent, RangeSlider.move(Range.any, false, 0, 11));
+    }
+
     private static final BlockCatalog catalog = BlockCatalog.loadDefault();
     private final BrowseQuery query = new BrowseQuery();
 

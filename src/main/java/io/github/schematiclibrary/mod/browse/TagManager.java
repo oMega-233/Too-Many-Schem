@@ -58,10 +58,12 @@ final class TagManager extends BaseDialog {
             actions.button("@schematic.texttag", Icon.addSmall, () -> create("showNewTag")).name("new-text-tag");
             actions.button("@schematic.icontag", Icon.addSmall, () -> create("showNewIconTag")).name("new-icon-tag");
         }).row();
-        cont.add(lib.t("Drag to reorder · Click a count to filter · Hold right-click to hide by default",
+        if (Vars.mobile) cont.add(lib.t("Hold to reorder · Tap count to filter", "长按拖动排序 · 点击数量筛选"))
+            .color(Pal.lightishGray).fontScale(.85f).pad(6).row();
+        else cont.add(lib.t("Drag to reorder · Click a count to filter · Hold right-click to hide by default",
             "拖动排序 · 点击数量筛选 · 长按右键切换默认隐藏")).color(Pal.lightishGray).fontScale(.85f).pad(6).row();
         pane = cont.pane(cards.top().left()).grow().scrollX(false).pad(8).get();
-        pane.setFlickScroll(false);
+        pane.setFlickScroll(Vars.mobile);
         pane.update(this::scrollDrag);
         addCloseButton();
         rebuild();
@@ -115,7 +117,22 @@ final class TagManager extends BaseDialog {
             var card = new TagCard(i, name);
             var handle = card.handle;
             var drag = new Drag(name);
-            handle.addListener(drag);
+            if (Vars.mobile) handle.addListener(new HoldDrag() {
+                @Override boolean start(float x, float y) {
+                    dragging = name;
+                    drag(x, y);
+                    return true;
+                }
+                @Override void drag(float x, float y) {
+                    handle.localToStageCoordinates(cursor.set(x, y));
+                    insertion = target();
+                }
+                @Override void end(float x, float y, boolean cancel) {
+                    if (!cancel) drag(x, y);
+                    drop(name, cancel);
+                }
+            });
+            else handle.addListener(drag);
             var label = handle.add(name).ellipsis(true).maxWidth(230).padLeft(10).padRight(6).left().get();
             FilterButtons.mark(label, () -> hidden.contains(name));
             Dialogs.showOverflow(label);
@@ -128,7 +145,8 @@ final class TagManager extends BaseDialog {
             String suffix = lib.t(total == 1 ? " schematic" : " schematics", " 个蓝图");
             var count = card.add(total + suffix).colspan(3).growX().pad(0, 10, 5, 10).fontScale(.85f)
                 .name("tag-count-" + name).get();
-            count.addListener(drag);
+            if (Vars.mobile) count.clicked(() -> { hide(); bar.showTag(name); });
+            else count.addListener(drag);
             count.update(() -> count.setColor(count.hasMouse() ? Pal.accent : Pal.lightishGray));
             new HoldClick(card, KeyCode.mouseRight, () -> {}, () -> bar.toggle(name));
             cards.add(card).minWidth(150).height(72).pad(4);
@@ -211,19 +229,21 @@ final class TagManager extends BaseDialog {
         }
 
         @Override public void touchUp(InputEvent event, float x, float y, int pointer, KeyCode button) {
-            boolean moved = dragging != null;
-            dragging = null;
-            insertion = -1;
-            if (event.isTouchFocusCancel()) return;
-            if (!moved && count) {
+            if (dragging == null && count && !event.isTouchFocusCancel()) {
                 hide();
                 bar.showTag(name);
-            } else if (moved) {
+            } else if (dragging != null) {
                 cursor.set(event.stageX, event.stageY);
-                if (!move(tags, name, target())) return;
-                Reflect.invoke(SchematicsDialog.class, stock, "tagsChanged", new Object[0]);
-                rebuild();
+                drop(name, event.isTouchFocusCancel());
             }
         }
+    }
+
+    private void drop(String name, boolean cancel) {
+        dragging = null;
+        insertion = -1;
+        if (cancel || !move(tags, name, target())) return;
+        Reflect.invoke(SchematicsDialog.class, stock, "tagsChanged", new Object[0]);
+        rebuild();
     }
 }

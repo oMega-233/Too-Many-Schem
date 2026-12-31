@@ -59,6 +59,21 @@ final class SchematicDraft {
         saved();
     }
 
+    // A placement surface shares immutable pieces and preserves the original IDs.
+    private SchematicDraft(State state, int nextId) {
+        this.nextId = nextId;
+        install(state);
+        saved();
+    }
+
+    SchematicDraft without(Set<Integer> ids) {
+        return ids.isEmpty() ? this : new SchematicDraft(new State(remaining(ids), current.tags), nextId);
+    }
+
+    private List<Piece> remaining(Set<Integer> ids) {
+        return current.pieces.stream().filter(p -> !ids.contains(p.id())).collect(immutableList());
+    }
+
     State state() { return current; }
     Bounds bounds() { return bounds; }
     boolean dirty() { return difference != Difference.NONE; }
@@ -172,7 +187,7 @@ final class SchematicDraft {
     }
 
     void erase(Set<Integer> ids) {
-        apply(current.pieces.stream().filter(p -> !ids.contains(p.id())).collect(immutableList()), current.tags);
+        apply(remaining(ids), current.tags);
     }
 
     List<Piece> selection(Set<Integer> ids) {
@@ -184,6 +199,10 @@ final class SchematicDraft {
     }
 
     void place(List<Piece> stroke, Map<String, String> tags) {
+        place(stroke, tags, Set.of());
+    }
+
+    void place(List<Piece> stroke, Map<String, String> tags, Set<Integer> removals) {
         int assigned = nextId;
         Map<Integer, Piece> replacements = new HashMap<>();
         List<Piece> additional = new ArrayList<>();
@@ -192,7 +211,7 @@ final class SchematicDraft {
             else additional.add(piece.at(assigned++, piece.x(), piece.y(), piece.rotation()));
         }
         var result = new ArrayList<Piece>();
-        for (Piece p : current.pieces) result.add(replacements.getOrDefault(p.id(), p));
+        for (Piece p : current.pieces) if (!removals.contains(p.id())) result.add(replacements.getOrDefault(p.id(), p));
         result.addAll(additional);
         apply(result, tags);
         nextId = assigned;

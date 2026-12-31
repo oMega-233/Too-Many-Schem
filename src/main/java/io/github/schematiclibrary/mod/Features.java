@@ -13,6 +13,9 @@ import java.util.EnumSet;
 /** Feature switches apply at launch. The count opacity slider applies immediately. */
 final class Features {
     private static final String opacityKey = "schematic-library-count-opacity";
+    private static final String panelKey = "schematic-library-panel-opacity";
+    static float panelAlpha() { return Core.settings.getInt(panelKey, defaultOpacity) / 100f; }
+
     private static final int defaultOpacity = 80;
     private int countOpacity = Core.settings.getInt(opacityKey, defaultOpacity);
 
@@ -77,6 +80,9 @@ final class Features {
             countOpacity = (int)value;
             Core.settings.put(opacityKey, countOpacity);
         });
+        var background = new Slider(0, 100, 5, false);
+        background.setValue(Core.settings.getInt(panelKey, defaultOpacity));
+        background.moved(value -> Core.settings.put(panelKey, (int)value));
         for (Feature feature : Feature.values()) {
             var box = Elems.check(text(feature.en, feature.zh), feature::selected,
                 value -> Core.settings.put(feature.key, value));
@@ -89,6 +95,11 @@ final class Features {
                     row.add(text("Count badge opacity", "数量角标不透明度")).padRight(12);
                     row.add(opacity).name("count-opacity").growX().minWidth(100);
                     row.label(() -> countOpacity + "%").padLeft(10).width(64);
+                }).padLeft(6f + indent).growX().row();
+                if (Vars.mobile) table.table(row -> {
+                    row.add(text("Filter opacity", "筛选面板不透明度")).padRight(12);
+                    row.add(background).name("panel-opacity").growX().minWidth(100);
+                    row.label(() -> (int)background.getValue() + "%").padLeft(10).width(64);
                 }).padLeft(6f + indent).growX().row();
             }
         }
@@ -103,6 +114,8 @@ final class Features {
                 Core.settings.remove(Library.ARCHIVE_METHOD);
                 opacity.setValue(defaultOpacity);
                 Core.settings.remove(opacityKey);
+                background.setValue(defaultOpacity);
+                Core.settings.remove(panelKey);
             });
         });
     }

@@ -45,6 +45,8 @@ final class ReviewDialog extends BaseDialog {
         boolean canWrite(Report report) { return this != MERGE_CLIPBOARD && report != null && report.complete(); }
     }
 
+    // Child clipboard comparisons share the parent review's orientation lease.
+    private static int mobileReviews;
     private final Library lib;
     private final ReviewSession session;
     private final ReviewPanel panel;
@@ -112,10 +114,23 @@ final class ReviewDialog extends BaseDialog {
         var bar = new Bar(this::count, () -> Pal.accent, () -> job == null ? 0f : job.progress.fraction());
         panel.progress.add(bar).name("compare-progress").height(32).minWidth(0).maxWidth(480).growX().padLeft(30);
         panel.progress.button(Icon.cancel, Styles.cleari, this::cancel).size(42).padLeft(6).padRight(30).name("cancel-comparison");
-        cont.add(panel).grow().row();
+        if (Vars.mobile) {
+            var rotate = new Table(Styles.black);
+            rotate.add(lib.t("Rotate to landscape", "请横屏使用")).color(Pal.accent);
+            rotate.visible(Core.graphics::isPortrait);
+            rotate.touchable = Touchable.enabled;
+            panel.visible(() -> !Core.graphics.isPortrait());
+            cont.stack(panel, rotate).grow().row();
+            shown(() -> {
+                if (++mobileReviews == 1 && !Core.settings.getBool("landscape")) Vars.platform.beginForceLandscape();
+            });
+            hidden(() -> {
+                if (--mobileReviews == 0 && !Core.settings.getBool("landscape")) Vars.platform.endForceLandscape();
+            });
+        } else cont.add(panel).grow().row();
         cont.table(status -> {
             status.label(() -> writing ? lib.t("Writing files…", "正在写入文件…") : job == null ? message : "")
-                .minWidth(0).growX().wrap();
+                .minWidth(0).growX().wrap().with(l -> { if (Vars.mobile) l.setEllipsis(true); });
             status.button(Icon.warning, Styles.cleari, this::issues).size(34).tooltip(lib.t("Read issues", "读取问题"))
                 .visible(() -> report != null && !report.issues().isEmpty());
         }).growX().padLeft(8).padRight(8).row();
@@ -149,7 +164,7 @@ final class ReviewDialog extends BaseDialog {
     }
 
     private void leave() {
-        if (writing) return;
+        if (writing || panel.closeDrawer()) return;
         if (merge != null && merge.dirty()) {
             Vars.ui.showConfirm(lib.t("Discard merge choices?", "放弃合并选择？"),
                 lib.t("Leave without merging? Your choices will be lost.", "退出后将丢弃已做出的选择，不会执行合并。"),
@@ -187,6 +202,7 @@ final class ReviewDialog extends BaseDialog {
                     .get().margin(1);
             }
         }).growX().maxWidth(330).left().padRight(6);
+        if (Vars.mobile) row.row();
         if (merge != null) {
             row.button(lib.t("Keep exact originals", "完全重复组全留库内"), merge::keepExactOriginals)
                 .height(40).width(216).name("keep-all-original").disabled(b -> !canWrite() || !hasExact)

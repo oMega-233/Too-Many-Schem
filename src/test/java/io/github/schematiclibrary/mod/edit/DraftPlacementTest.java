@@ -53,6 +53,56 @@ final class DraftPlacementTest {
         Core.bundle = previousBundle;
     }
 
+    @Test void touchPlanIsDetachedAndUndoIsAtomic() {
+        draft.place(List.of(at(obstacle, 0, 0, 0)));
+        var base = draft.state();
+        var queue = new MobilePlans(draft, new PlacementConfigs());
+        assertTrue(queue.add(List.of(at(belt, 2, 0, 0), at(belt, 3, 0, 0))));
+        assertFalse(queue.add(List.of(at(belt, 3, 0, 1))));
+        assertTrue(queue.remove(3, 0, true));
+        assertFalse(queue.move(-2, 0));
+        assertTrue(queue.move(1, 0));
+        assertFalse(queue.move(128, 0));
+        assertSame(base, draft.state());
+        queue.clear();
+        assertFalse(queue.pending());
+        assertSame(base, draft.state());
+        queue.erase(Set.of(draft.at(0, 0).id()), p -> p.x() == 0);
+        assertTrue(queue.add(List.of(at(belt, 2, 0, 0))));
+        assertSame(base, draft.state());
+        queue.commit();
+        assertNull(draft.at(0, 0));
+        assertNotNull(draft.at(2, 0));
+        assertFalse(queue.pending());
+        draft.undo();
+        assertSame(base, draft.state());
+    }
+
+    @Test void touchRebuildUsesTheClearedCellsAndPreservesSampledSettings() {
+        var configs = new PlacementConfigs();
+        var sorter = new Sorter("touch-sorter");
+        var item = new mindustry.type.Item("touch-copper");
+        var copper = MschSchematic.contentRef(0, item.id);
+        draft.place(List.of(at(obstacle, 0, 0, 0), at(sorter, 1, 0, 0).withConfig(5, copper)));
+        configs.remember(draft.at(1, 0), draft.state());
+        var base = draft.state();
+        var queue = new MobilePlans(draft, configs);
+        queue.erase(Set.of(draft.at(0, 0).id()), p -> p.x() == 0);
+        assertNull(queue.surface().at(0, 0));
+        assertSame(draft.at(1, 0), queue.surface().at(1, 0));
+        assertTrue(queue.add(List.of(at(sorter, 0, 0, 0), at(belt, 2, 0, 0))));
+        queue.erase(Set.of(), p -> p.x() == 2);
+        assertSame(base, draft.state());
+        draft.apply(base.pieces(), Map.of("name", "Updated"));
+        var renamed = draft.state();
+        queue.commit();
+        assertEquals("Updated", draft.state().tags().get("name"));
+        assertSame(copper, draft.at(0, 0).config());
+        assertNull(draft.at(2, 0));
+        draft.undo();
+        assertSame(renamed, draft.state());
+    }
+
     private Piece at(Block b, int x, int y, int rotation) {
         return new Piece(-1, NativeLayout.shape(b), x, y, rotation, 0, null);
     }

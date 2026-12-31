@@ -45,6 +45,7 @@ final class BlockPicker extends Table {
     private final Table selected = new Table();
     private final RangePanel editor;
     private String pinned;
+    private Table rangePage;
     private final Set<Category> marked = new LinkedHashSet<>();
     private final Set<Category> enabled = new LinkedHashSet<>();
     private BrowseQuery.Palette options;
@@ -86,6 +87,20 @@ final class BlockPicker extends Table {
         // Anchor the editor to the planet tabs. Extra rows of selected blocks
         // scroll above it, so a drag never moves the slider under the pointer.
         editor = removal ? null : new RangePanel(lib, this::select, this::removeFilter);
+        if (Vars.mobile && !removal) {
+            palette.floatingFilter();
+            rangePage = new Table(Styles.black9);
+            rangePage.touchable = Touchable.enabled;
+            rangePage.margin(8);
+            rangePage.add(editor).name("block-range").growX().row();
+            if (hidden != null) rangePage.button(lib.t("Hide by default", "默认隐藏"), Styles.flatTogglet,
+                () -> toggleHidden(pinned)).checked(b -> pinned != null && hidden.contains(pinned))
+                .name("range-hide").height(48).growX().row();
+            rangePage.button("@back", Icon.left, this::closeRange).name("range-back").height(48).growX();
+            rangePage.visible = false;
+            stack(palette, rangePage).size(BlockPalette.panelWidth, BlockPalette.panelHeight);
+            return;
+        }
         var header = new Table(Tex.buttonEdge2) {
             @Override protected void drawBackground(float x, float y) {
                 // Mask the menu behind the beveled range panel.
@@ -125,12 +140,34 @@ final class BlockPicker extends Table {
     void pin(String key) {
         pinned = key;
         showRange(key);
-        editor.focusLower();
+        if (rangePage == null) editor.focusLower();
+        else {
+            rangePage.visible = true;
+            palette.visible = false;
+        }
+    }
+
+    boolean closeRange() {
+        if (rangePage == null || !rangePage.visible) return false;
+        if (editor.typing()) Core.scene.setKeyboardFocus(null);
+        rangePage.visible = false;
+        palette.visible = true;
+        return true;
+    }
+
+    private void toggleHidden(String key) {
+        if (hidden.toggle(key)) select(key, Range.absent);
+        else if (Range.absent.equals(query.blocks.get(key))) {
+            if (rangePage == null) removeFilter(key);
+            else select(key, Range.any);
+        }
+        if (rangePage != null && rangePage.visible) showRange(key);
     }
 
     private void removeFilter(String key) {
         query.blocks.remove(key);
         pinned = query.lastBlock();
+        closeRange();
         changed.run();
     }
 
@@ -248,8 +285,9 @@ final class BlockPicker extends Table {
     }
 
     void refresh(List<BrowseEntry> matches) {
-        if (!query.blocks.containsKey(pinned)) pinned = query.lastBlock();
         options = new BrowseQuery.Palette(rows, matches);
+        if (rangePage != null && rangePage.visible) showRange(pinned);
+        else if (!query.blocks.containsKey(pinned)) pinned = query.lastBlock();
         rebuildPalette(false);
     }
 
@@ -399,6 +437,15 @@ final class BlockPicker extends Table {
                 else select(key, Range.present);
             };
             Runnable exclude = () -> select(key, Range.absent);
+            if (rangePage != null) {
+                new HoldClick(this, KeyCode.mouseLeft, () -> {
+                    Range next = query.blocks.getOrDefault(key, Range.any).cycle();
+                    select(key, next);
+                }, pin);
+                if (hidden != null) FilterButtons.mark(icon,
+                    () -> hidden.contains(key) && Range.absent.equals(query.blocks.get(key)));
+                return;
+            }
             var gesture = new ElementGestureListener() {
                 @Override public void touchDown(InputEvent event, float x, float y, int pointer, KeyCode button) {
                     requestKeyboard();
@@ -424,10 +471,7 @@ final class BlockPicker extends Table {
             if (hidden == null) clicked(KeyCode.mouseRight, exclude);
             else {
                 FilterButtons.mark(icon, () -> hidden.contains(key) && Range.absent.equals(query.blocks.get(key)));
-                new HoldClick(this, KeyCode.mouseRight, exclude, () -> {
-                    if (hidden.toggle(key)) exclude.run();
-                    else if (Range.absent.equals(query.blocks.get(key))) removeFilter(key);
-                });
+                new HoldClick(this, KeyCode.mouseRight, exclude, () -> toggleHidden(key));
             }
             keyDown(KeyCode.space, include);
             keyDown(KeyCode.del, exclude);
