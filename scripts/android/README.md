@@ -77,3 +77,25 @@ a warm open, excluding input delivery and full thumbnail completion.
 CPU quotas simulate scheduling pressure. The renderer, host contention and
 the x86 guest limit comparisons with physical ARM phones. If interrupted,
 use `quota restore` before stopping the emulator.
+
+## Optional physical-device CPU affinity check
+
+`scripts/android/build-affinity.sh` builds a test-only companion at
+`.gradle/android-test/affinity.jar` using the SDK and API above. It does not
+connect to a device. Never run the AVD provisioning commands on a physical device.
+
+Use a dedicated test game. Check the processor entries in `/proc/cpuinfo`
+first. The fixed mask `f` assumes CPUs 0–3 are the four Cortex-A720 cores
+(part 0xd81), as on the SM-X920. Install the companion in the test game's
+mods directory, restart the game and keep it in the foreground. Create
+`tms-a720.request` in the game data directory to restrict the game's own
+threads. Allow the one-time taskset calls to finish before timing.
+
+Check the TmsAffinity log and verify `Cpus_allowed_list` in every
+`/proc/<pid>/task/<tid>/status` before and after scrolling. Sample the GL
+thread's last CPU (field 39 of its stat file) during a swipe. Backgrounding
+the game can itself restrict its CPUs. Compare in the foreground with the
+same refresh rate. This does not cap frequencies or change GPU settings.
+
+Stop the test game, remove the companion and any pending request, and restart
+to restore normal scheduling. Confirm the foreground thread masks again.
